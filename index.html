@@ -1322,6 +1322,17 @@ body {
 }
   
 
+.post-menu { position:relative; margin-left:auto; }
+.menu-btn { background:none; border:none; color:var(--text-muted); font-size:1.1rem; padding:8px 12px; cursor:pointer; }
+.menu-list { position:absolute; right:0; top:100%; z-index:30; min-width:150px; background:var(--surface-elevated); border:1px solid var(--border); border-radius:14px; padding:6px; box-shadow:0 12px 30px rgba(0,0,0,.5); }
+.menu-list.hidden { display:none; }
+.menu-list button { display:flex; gap:10px; align-items:center; width:100%; background:none; border:none; color:var(--text-main,#fff); padding:11px 12px; border-radius:10px; font-size:.92rem; cursor:pointer; text-align:left; }
+.menu-list button.danger { color:#ff5a6e; }
+.menu-list button:active { background:rgba(255,255,255,.08); }
+.spin { display:inline-block; width:14px; height:14px; border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; vertical-align:-2px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.comment-item.pending { opacity:.55; }
+.edit-caption { width:100%; background:var(--surface-elevated); color:inherit; border:1px solid var(--border); border-radius:12px; padding:10px; font:inherit; margin:8px 0; }
 .auth-tabs { display:flex; gap:6px; background:var(--surface-elevated); border:1px solid var(--border); border-radius:999px; padding:4px; margin-bottom:20px; }
 .auth-tab { flex:1; border:none; background:transparent; color:var(--text-muted); font-weight:700; font-size:0.9rem; padding:11px 0; border-radius:999px; cursor:pointer; }
 .auth-tab.active { background:var(--ngl-gradient); color:#fff; }
@@ -2233,7 +2244,8 @@ async function adjustCredits(username, delta, ruleCode, label) {
       user.credits = data;
     } else {
       user.credits = Math.max(0, (user.credits || 0) + delta);
-      await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update({ credits: user.credits }).eq("username", username);
+      const up = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update({ credits: user.credits }).eq("username", username);
+      if (up.error) { console.error(up.error); showToast("Credits not saved: " + up.error.message); }
     }
   } else {
     user.credits = Math.max(0, (user.credits || 0) + delta);
@@ -2465,7 +2477,7 @@ document.getElementById("post-media-input").addEventListener("change", async (e)
   }
 });
 
-document.getElementById("submit-post-btn").addEventListener("click", async () => {
+async function doSubmitPost() {
   const caption = document.getElementById("post-caption").value.trim();
   const file = document.getElementById("post-media-input").files[0];
 
@@ -2530,6 +2542,15 @@ document.getElementById("submit-post-btn").addEventListener("click", async () =>
   document.getElementById("media-preview-box").classList.add("hidden");
 
   navigateTo("home");
+}
+
+document.getElementById("submit-post-btn").addEventListener("click", async (ev) => {
+  const btn = ev.currentTarget;
+  if (btn.disabled) return;
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Posting…';
+  try { await doSubmitPost(); } finally { btn.disabled = false; btn.innerHTML = old; }
 });
 
 function renderFeed() {
@@ -2547,7 +2568,10 @@ function renderFeed() {
     return;
   }
 
-  db.posts.forEach(post => {
+  db.posts.forEach(post => feed.appendChild(buildPostCard(post)));
+}
+
+function buildPostCard(post) {
     const authorObj = db.users.find(u => u.username === post.author_username) || { username: post.author_username, avatar: "" };
     const likesForPost = db.postLikes.filter(l => l.post_id === post.id);
     const commentsForPost = db.postComments.filter(c => c.post_id === post.id);
@@ -2564,11 +2588,13 @@ function renderFeed() {
     }
 
     const commentsHTML = commentsForPost.map(c => `
-      <div class="comment-item"><strong>@${escapeHTML(c.author_username)}</strong> ${escapeHTML(c.comment_text)}</div>
+      <div class="comment-item ${c._pending ? "pending" : ""}"><strong>@${escapeHTML(c.author_username)}</strong> ${escapeHTML(c.comment_text)} ${c._pending ? '<span class="spin"></span>' : ""}</div>
     `).join("");
 
     const card = document.createElement("article");
     card.className = "post-card";
+    card.dataset.postId = post.id;
+    const isOwner = post.author_username === currentUser.username;
     card.innerHTML = `
       <div class="post-header">
         <div class="post-user" onclick="openUserProfile('${escapeHTML(post.author_username)}')">
@@ -2579,8 +2605,17 @@ function renderFeed() {
           </div>
         </div>
         ${isReel ? `<span class="reel-tag"><i class="fa-solid fa-clapperboard"></i> REEL</span>` : ""}
+        <div class="post-menu">
+          <button type="button" class="menu-btn" aria-label="Post options" onclick="togglePostMenu(event,'${post.id}')"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+          <div class="menu-list hidden" id="menu-${post.id}">
+            ${isOwner
+              ? `<button type="button" onclick="startEditPost('${post.id}')"><i class="fa-regular fa-pen-to-square"></i> Edit</button>
+                 <button type="button" class="danger" onclick="deletePost('${post.id}')"><i class="fa-regular fa-trash-can"></i> Delete</button>`
+              : `<button type="button" onclick="sharePost('${post.id}')"><i class="fa-solid fa-share-nodes"></i> Share</button>`}
+          </div>
+        </div>
       </div>
-      ${post.caption ? `<p class="post-caption">${escapeHTML(post.caption)}</p>` : ""}
+      ${post.caption ? `<p class="post-caption" id="cap-${post.id}">${escapeHTML(post.caption)}</p>` : ""}
       ${mediaHTML}
       <div class="post-actions">
         <button type="button" class="action-btn ${isLiked ? "liked" : ""}" onclick="togglePostLike('${post.id}')">
@@ -2598,75 +2633,145 @@ function renderFeed() {
         </form>
       </div>
     `;
-    feed.appendChild(card);
-  });
+    return card;
 }
 
+function updatePostCard(postId) {
+  const old = document.querySelector(`[data-post-id="${postId}"]`);
+  const post = db.posts.find(p => p.id === postId);
+  if (!old || !post) return;
+  old.replaceWith(buildPostCard(post));
+}
+
+const likeBusy = new Set();
 async function togglePostLike(postId) {
   const post = db.posts.find(p => p.id === postId);
-  if (!post) return;
+  if (!post || likeBusy.has(postId)) return;
+  likeBusy.add(postId);
+  const me = currentUser.username;
+  const idx = db.postLikes.findIndex(l => l.post_id === postId && l.username === me);
+  const liking = idx === -1;
+  const row = { post_id: postId, username: me };
 
-  const existingIdx = db.postLikes.findIndex(l => l.post_id === postId && l.username === currentUser.username);
-  const isOwnPost = post.author_username === currentUser.username;
+  if (liking) db.postLikes.push(row); else db.postLikes.splice(idx, 1);
+  updatePostCard(postId);
 
-  if (existingIdx === -1) {
-    const row = { post_id: postId, username: currentUser.username };
-    db.postLikes.push(row);
-    saveLocalDB();
+  try {
     if (supabaseClient) {
-      await supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).upsert(row);
+      const q = supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE);
+      const { error } = liking ? await q.upsert(row) : await q.delete().eq("post_id", postId).eq("username", me);
+      if (error) throw error;
     }
-    if (!isOwnPost) {
-      await adjustCredits(currentUser.username, 1, "LIKE_POST", "Liked Post");
+    if (post.author_username !== me) {
+      await adjustCredits(me, liking ? 1 : -1, liking ? "LIKE_POST" : "UNLIKE_POST", liking ? "Liked Post" : "Unliked Post");
     }
-  } else {
-    db.postLikes.splice(existingIdx, 1);
     saveLocalDB();
-    if (supabaseClient) {
-      await supabaseClient
-        .from(NGL_CONFIG.POST_LIKES_TABLE)
-        .delete()
-        .eq("post_id", postId)
-        .eq("username", currentUser.username);
-    }
-    if (!isOwnPost) {
-      await adjustCredits(currentUser.username, -1, "UNLIKE_POST", "Unliked Post");
-    }
+  } catch (err) {
+    console.error(err);
+    if (liking) db.postLikes = db.postLikes.filter(l => !(l.post_id === postId && l.username === me));
+    else db.postLikes.push(row);
+    updatePostCard(postId);
+    showToast("Like not saved: " + (err.message || "check Supabase setup"));
   }
-
-  renderFeed();
+  likeBusy.delete(postId);
 }
 
 async function submitComment(e, postId) {
   e.preventDefault();
   const input = e.target.querySelector("input");
   const text = input.value.trim();
-  if (!text) return;
-
+  if (!text || !db.posts.some(p => p.id === postId)) return;
   const post = db.posts.find(p => p.id === postId);
-  if (!post) return;
 
-  const commentRow = {
+  const row = {
     id: crypto.randomUUID ? crypto.randomUUID() : ("cmt_" + Date.now()),
     post_id: postId,
     author_username: currentUser.username,
     comment_text: text,
     created_at: new Date().toISOString()
   };
+  db.postComments.push(Object.assign({ _pending: true }, row)); // shows instantly with a spinner
+  updatePostCard(postId);
 
   if (supabaseClient) {
-    const { data, error } = await supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).insert(commentRow).select().single();
-    if (!error && data) Object.assign(commentRow, data);
+    const { error } = await supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).insert(row);
+    if (error) {
+      db.postComments = db.postComments.filter(c => c.id !== row.id);
+      updatePostCard(postId);
+      showToast("Comment failed: " + error.message);
+      return;
+    }
   }
-
-  db.postComments.push(commentRow);
+  const saved = db.postComments.find(c => c.id === row.id);
+  if (saved) delete saved._pending;
   saveLocalDB();
+  updatePostCard(postId);
+  if (post.author_username !== currentUser.username) adjustCredits(currentUser.username, 2, "COMMENT_POST", "Commented on Post");
+}
 
-  if (post.author_username !== currentUser.username) {
-    await adjustCredits(currentUser.username, 2, "COMMENT_POST", "Commented on Post");
+function togglePostMenu(ev, postId) {
+  ev.stopPropagation();
+  document.querySelectorAll(".menu-list").forEach(m => { if (m.id !== "menu-" + postId) m.classList.add("hidden"); });
+  document.getElementById("menu-" + postId).classList.toggle("hidden");
+}
+document.addEventListener("click", () => document.querySelectorAll(".menu-list").forEach(m => m.classList.add("hidden")));
+
+async function deletePost(postId) {
+  const post = db.posts.find(p => p.id === postId);
+  if (!post || post.author_username !== currentUser.username) { showToast("Only the owner can delete this post."); return; }
+  if (!confirm("Delete this post? This can't be undone.")) return;
+  const card = document.querySelector(`[data-post-id="${postId}"]`);
+  if (card) card.style.opacity = ".4";
+  if (supabaseClient) {
+    const { error } = await supabaseClient.from(NGL_CONFIG.POSTS_TABLE).delete().eq("id", postId).eq("author_username", currentUser.username);
+    if (error) { if (card) card.style.opacity = ""; showToast("Delete failed: " + error.message); return; }
+    supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).delete().eq("post_id", postId).then(() => {});
+    supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).delete().eq("post_id", postId).then(() => {});
   }
+  db.posts = db.posts.filter(p => p.id !== postId);
+  db.postLikes = db.postLikes.filter(l => l.post_id !== postId);
+  db.postComments = db.postComments.filter(c => c.post_id !== postId);
+  saveLocalDB();
+  if (card) card.remove();
+  showToast("Post deleted");
+}
 
-  renderFeed();
+function startEditPost(postId) {
+  const post = db.posts.find(p => p.id === postId);
+  if (!post || post.author_username !== currentUser.username) return;
+  const card = document.querySelector(`[data-post-id="${postId}"]`);
+  let cap = document.getElementById("cap-" + postId);
+  if (!cap) { cap = document.createElement("p"); cap.id = "cap-" + postId; card.querySelector(".post-header").after(cap); }
+  cap.outerHTML = `<div id="cap-${postId}">
+    <textarea class="edit-caption" rows="3" id="edit-${postId}">${escapeHTML(post.caption || "")}</textarea>
+    <button type="button" class="btn-primary-sm" id="save-${postId}" onclick="saveEditPost('${postId}')">Save</button>
+    <button type="button" class="btn-primary-sm" style="background:#333" onclick="updatePostCard('${postId}')">Cancel</button></div>`;
+}
+
+async function saveEditPost(postId) {
+  const post = db.posts.find(p => p.id === postId);
+  const val = document.getElementById("edit-" + postId).value.trim();
+  const btn = document.getElementById("save-" + postId);
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Saving';
+  if (supabaseClient) {
+    const { error } = await supabaseClient.from(NGL_CONFIG.POSTS_TABLE).update({ caption: val }).eq("id", postId).eq("author_username", currentUser.username);
+    if (error) { showToast("Edit failed: " + error.message); updatePostCard(postId); return; }
+  }
+  post.caption = val;
+  saveLocalDB();
+  updatePostCard(postId);
+  showToast("Post updated");
+}
+
+async function sharePost(postId) {
+  const post = db.posts.find(p => p.id === postId);
+  if (!post) return;
+  const url = location.href.split("#")[0];
+  const text = (post.caption ? post.caption + " — " : "") + "@" + post.author_username + " on Instant NGL";
+  try {
+    if (navigator.share) await navigator.share({ title: "Instant NGL", text, url });
+    else { await navigator.clipboard.writeText(text + " " + url); showToast("Link copied"); }
+  } catch (_) { /* user closed the share sheet */ }
 }
 
 document.getElementById("search-btn").addEventListener("click", () => {
