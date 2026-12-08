@@ -1321,6 +1321,10 @@ body {
   background: var(--surface);
 }
   
+
+.auth-tabs { display:flex; gap:6px; background:var(--surface-elevated); border:1px solid var(--border); border-radius:999px; padding:4px; margin-bottom:20px; }
+.auth-tab { flex:1; border:none; background:transparent; color:var(--text-muted); font-weight:700; font-size:0.9rem; padding:11px 0; border-radius:999px; cursor:pointer; }
+.auth-tab.active { background:var(--ngl-gradient); color:#fff; }
 </style>
 <body>
 
@@ -1331,6 +1335,11 @@ body {
     <div class="auth-card">
       <h1 class="brand-logo large">Instant NGL</h1>
       <p class="auth-subtitle">Share posts & reels. Send anonymous confessions.</p>
+
+      <div class="auth-tabs">
+        <button type="button" id="tab-signin" class="auth-tab" onclick="showAuthTab('signin', true)">Sign In</button>
+        <button type="button" id="tab-signup" class="auth-tab active" onclick="showAuthTab('signup')">Create Account</button>
+      </div>
 
       <div id="saved-account-view" class="hidden">
         <p class="picker-label">Choose an account to continue</p>
@@ -1343,11 +1352,11 @@ body {
       <form id="signin-form" class="auth-form hidden">
         <div class="input-group">
           <i class="fa-solid fa-at"></i>
-          <input type="text" id="signin-username" placeholder="Username" required autocomplete="off">
+          <input type="text" id="signin-username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Username" required autocomplete="off">
         </div>
         <div class="input-group">
           <i class="fa-solid fa-lock"></i>
-          <input type="password" id="signin-password" placeholder="Password" required>
+          <input type="password" id="signin-password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Password" required>
         </div>
         <button type="submit" class="btn-gradient full-width">Sign In</button>
         <button type="button" id="back-to-picker-btn" class="btn-ghost full-width hidden">Back to Saved Accounts</button>
@@ -1356,19 +1365,15 @@ body {
       <form id="signup-form" class="auth-form">
         <div class="input-group">
           <i class="fa-solid fa-at"></i>
-          <input type="text" id="signup-username" placeholder="Create username (no spaces)" required autocomplete="off">
+          <input type="text" id="signup-username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Create username (no spaces)" required autocomplete="off">
         </div>
         <div class="input-group">
           <i class="fa-solid fa-lock"></i>
-          <input type="password" id="signup-password" placeholder="Create password" required>
+          <input type="password" id="signup-password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Create password" required>
         </div>
         <button type="submit" class="btn-gradient full-width">Create Account</button>
       </form>
 
-      <div id="auth-toggle-area" class="auth-footer">
-        <span id="auth-toggle-text">Already have an account?</span>
-        <button type="button" id="auth-toggle-btn" class="link-btn">Sign In</button>
-      </div>
     </div>
   </div>
 
@@ -1744,8 +1749,8 @@ const NGL_CONFIG = Object.freeze({
   DEVICE_SIGNED_UP_KEY: "instant_ngl_device_signed_up",
   DEVICE_ACCOUNTS_KEY: "instant_ngl_device_accounts",
   ACTIVE_USER_KEY: "instant_ngl_active_user",
-  SUPABASE_URL: "https://sqzfqkmgzipqgyldeluq.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_aVzWorEWUu7guVyQ_G8rWg_aP_JTl0B",
+  SUPABASE_URL: "https://nqbpocylblgvpjhgadnt.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_NVCw8kvuXlD_5IGF9_cyxw_1TizzYQN",
   SUPABASE_SCHEMA: "public",
   USERS_TABLE: "users",
   FOLLOWS_TABLE: "follows",
@@ -1938,8 +1943,41 @@ function initPWA() {
   }
 }
 
+function cleanUsername(v) {
+  return String(v || "").trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
+}
+
+function cleanPassword(v) {
+  return String(v || "").trim();
+}
+
+function getSavedAccounts() {
+  const list = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
+  return list.filter(uname => db.users.some(u => u.username === uname));
+}
+
+function showAuthTab(tab, manual = false) {
+  document.getElementById("tab-signin").classList.toggle("active", tab === "signin");
+  document.getElementById("tab-signup").classList.toggle("active", tab === "signup");
+  document.getElementById("signup-form").classList.toggle("hidden", tab !== "signup");
+
+  if (tab === "signup") {
+    document.getElementById("saved-account-view").classList.add("hidden");
+    document.getElementById("signin-form").classList.add("hidden");
+    return;
+  }
+
+  const accounts = getSavedAccounts();
+  if (accounts.length && !manual) {
+    showSavedAccountPicker();
+  } else {
+    document.getElementById("saved-account-view").classList.add("hidden");
+    document.getElementById("signin-form").classList.remove("hidden");
+    document.getElementById("back-to-picker-btn").classList.toggle("hidden", accounts.length === 0);
+  }
+}
+
 function initAuthUI() {
-  const hasSignedUpOnDevice = localStorage.getItem(NGL_CONFIG.DEVICE_SIGNED_UP_KEY) === "true";
   const savedActiveUsername = localStorage.getItem(NGL_CONFIG.ACTIVE_USER_KEY);
 
   if (savedActiveUsername) {
@@ -1952,16 +1990,7 @@ function initAuthUI() {
 
   document.getElementById("auth-overlay").classList.remove("hidden");
   document.getElementById("app-shell").classList.add("hidden");
-
-  if (hasSignedUpOnDevice) {
-    document.getElementById("signup-form").classList.add("hidden");
-    document.getElementById("auth-toggle-area").classList.add("hidden");
-    showSavedAccountPicker();
-  } else {
-    document.getElementById("signup-form").classList.remove("hidden");
-    document.getElementById("signin-form").classList.add("hidden");
-    document.getElementById("saved-account-view").classList.add("hidden");
-  }
+  showAuthTab(getSavedAccounts().length ? "signin" : "signup");
 }
 
 function showSavedAccountPicker() {
@@ -1974,6 +2003,7 @@ function showSavedAccountPicker() {
   if (validAccounts.length > 0) {
     document.getElementById("saved-account-view").classList.remove("hidden");
     document.getElementById("signin-form").classList.add("hidden");
+    document.getElementById("signup-form").classList.add("hidden");
 
     validAccounts.forEach(uname => {
       const userObj = db.users.find(u => u.username === uname);
@@ -1996,25 +2026,6 @@ function showSavedAccountPicker() {
   }
 }
 
-document.getElementById("auth-toggle-btn").addEventListener("click", () => {
-  const signupForm = document.getElementById("signup-form");
-  const signinForm = document.getElementById("signin-form");
-  const toggleText = document.getElementById("auth-toggle-text");
-  const toggleBtn = document.getElementById("auth-toggle-btn");
-
-  if (signupForm.classList.contains("hidden")) {
-    signupForm.classList.remove("hidden");
-    signinForm.classList.add("hidden");
-    toggleText.textContent = "Already have an account?";
-    toggleBtn.textContent = "Sign In";
-  } else {
-    signupForm.classList.add("hidden");
-    signinForm.classList.remove("hidden");
-    toggleText.textContent = "Need an account?";
-    toggleBtn.textContent = "Sign Up";
-  }
-});
-
 document.getElementById("switch-to-manual-signin").addEventListener("click", () => {
   document.getElementById("saved-account-view").classList.add("hidden");
   document.getElementById("signin-form").classList.remove("hidden");
@@ -2033,8 +2044,8 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
     return;
   }
 
-  const rawUser = document.getElementById("signup-username").value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
-  const password = document.getElementById("signup-password").value.trim();
+  const rawUser = cleanUsername(document.getElementById("signup-username").value);
+  const password = cleanPassword(document.getElementById("signup-password").value);
 
   if (rawUser.length < 2 || password.length < 4) {
     showToast("Enter a valid username and password (at least 4 characters).");
@@ -2043,7 +2054,7 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
 
   await syncFromSupabase();
   if (db.users.some(u => u.username === rawUser)) {
-    showToast("Username is already taken.");
+    showToast("Username @" + rawUser + " is already taken. Try Sign In.");
     return;
   }
 
@@ -2090,7 +2101,11 @@ async function verifyLogin(uname, pass) {
     });
     if (!error) {
       const row = Array.isArray(data) ? data[0] : data;
-      if (!row) { showToast("Invalid username or password."); return null; }
+      if (!row) {
+        const exists = db.users.some(u => u.username === uname);
+        showToast(exists ? "Wrong password for @" + uname + "." : "No account named @" + uname + ". Tap Create Account.");
+        return null;
+      }
       const user = stripPassword(row);
       const i = db.users.findIndex(u => u.username === user.username);
       if (i === -1) db.users.push(user); else db.users[i] = user;
@@ -2117,8 +2132,8 @@ async function verifyLogin(uname, pass) {
 
 document.getElementById("signin-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const uname = document.getElementById("signin-username").value.trim().toLowerCase();
-  const pass = document.getElementById("signin-password").value;
+  const uname = cleanUsername(document.getElementById("signin-username").value);
+  const pass = cleanPassword(document.getElementById("signin-password").value);
 
   const user = await verifyLogin(uname, pass);
   if (!user) return;
