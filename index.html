@@ -8,12 +8,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Instant NGL</title>
 
-  <link rel="manifest" id="pwa-manifest">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Grand+Hotel&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="style.css">
 
   <!-- Supabase JS v2 SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -1756,6 +1757,7 @@ const NGL_CONFIG = Object.freeze({
   STORY_LIKES_TABLE: "story_likes",
   CONFESSIONS_TABLE: "confessions",
   POLL_INTERVAL_MS: 120000,
+  ONE_ACCOUNT_PER_DEVICE: false,
   APP_NAME: "Instant NGL",
   APP_SHORT_NAME: "Instant NGL"
 });
@@ -1806,6 +1808,29 @@ function saveLocalDB() {
   localStorage.setItem(NGL_CONFIG.STORAGE_KEY, JSON.stringify(db));
 }
 
+async function fetchUsersSafe() {
+  const cols = "username,avatar,credits,created_at";
+  let res = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select(cols);
+  if (res.error) res = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select("*");
+  return res;
+}
+
+async function hashPassword(username, password) {
+  try {
+    const data = new TextEncoder().encode("ngl:" + username + ":" + password);
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch (_) {
+    return password; // insecure context fallback
+  }
+}
+
+function stripPassword(u) {
+  const c = Object.assign({}, u);
+  delete c.password;
+  return c;
+}
+
 async function syncFromSupabase() {
   loadLocalDB();
   if (!supabaseClient) return;
@@ -1822,7 +1847,7 @@ async function syncFromSupabase() {
       storyLikesRes,
       confessionsRes
     ] = await Promise.all([
-      supabaseClient.from(NGL_CONFIG.USERS_TABLE).select("*"),
+      fetchUsersSafe(),
       supabaseClient.from(NGL_CONFIG.FOLLOWS_TABLE).select("*"),
       supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("*").order("created_at", { ascending: false }),
       supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).select("*"),
@@ -1833,7 +1858,11 @@ async function syncFromSupabase() {
       supabaseClient.from(NGL_CONFIG.CONFESSIONS_TABLE).select("*").order("created_at", { ascending: false })
     ]);
 
-    if (!usersRes.error && usersRes.data) db.users = usersRes.data;
+    if (usersRes.error) console.warn("Users sync error:", usersRes.error.message);
+    else if (usersRes.data) {
+      db.users = usersRes.data;
+      if (currentUser && !db.users.some(u => u.username === currentUser.username)) db.users.push(currentUser);
+    }
     if (!followsRes.error && followsRes.data) db.follows = followsRes.data;
     if (!postsRes.error && postsRes.data) db.posts = postsRes.data;
     if (!likesRes.error && likesRes.data) db.postLikes = likesRes.data;
@@ -1879,57 +1908,22 @@ function showToast(msg) {
 }
 
 function initPWA() {
-  const svgIcon = encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-      <defs>
-        <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#ff2a85"/>
-          <stop offset="100%" stop-color="#ff7a00"/>
-        </linearGradient>
-      </defs>
-      <rect width="512" height="512" rx="120" fill="url(#g)"/>
-      <text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="900" font-size="180">NGL</text>
-    </svg>
-  `);
-
-  const manifest = {
-    name: NGL_CONFIG.APP_NAME,
-    short_name: NGL_CONFIG.APP_SHORT_NAME,
-    start_url: "./",
-    display: "standalone",
-    background_color: "#0a0a0f",
-    theme_color: "#ff2a85",
-    icons: [{
-      src: `data:image/svg+xml,${svgIcon}`,
-      sizes: "512x512",
-      type: "image/svg+xml",
-      purpose: "any maskable"
-    }]
-  };
-
-  const manifestLink = document.getElementById("pwa-manifest");
-  if (manifestLink) {
-    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-    manifestLink.href = URL.createObjectURL(manifestBlob);
-  }
-
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    const swCode = `
-      self.addEventListener("install", (e) => self.skipWaiting());
-      self.addEventListener("fetch", (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
-    `;
-    const swBlob = new Blob([swCode], { type: "application/javascript" });
-    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+    navigator.serviceWorker.register("sw.js").catch(err => console.warn("SW failed:", err));
   }
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
+    window.__nglInstallReady = true;
     const installBtn = document.getElementById("install-app-btn");
     if (installBtn) installBtn.classList.remove("hidden");
   });
 
   const installBtn = document.getElementById("install-app-btn");
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (installBtn && !standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) installBtn.classList.remove("hidden");
+  window.addEventListener("appinstalled", () => installBtn && installBtn.classList.add("hidden"));
   if (installBtn) {
     installBtn.addEventListener("click", async () => {
       if (deferredInstallPrompt) {
@@ -1938,7 +1932,7 @@ function initPWA() {
         deferredInstallPrompt = null;
         installBtn.classList.add("hidden");
       } else {
-        showToast("Tap browser menu to Add to Home screen or Create shortcut.");
+        showToast(/iphone|ipad|ipod/i.test(navigator.userAgent) ? "Tap Share, then Add to Home Screen." : "Open the browser menu, then Install app / Add to Home screen.");
       }
     });
   }
@@ -2033,7 +2027,7 @@ document.getElementById("back-to-picker-btn").addEventListener("click", () => {
 
 document.getElementById("signup-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (localStorage.getItem(NGL_CONFIG.DEVICE_SIGNED_UP_KEY) === "true") {
+  if (NGL_CONFIG.ONE_ACCOUNT_PER_DEVICE && localStorage.getItem(NGL_CONFIG.DEVICE_SIGNED_UP_KEY) === "true") {
     showToast("Sign up is already completed on this device. Please sign in.");
     initAuthUI();
     return;
@@ -2053,9 +2047,9 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
     return;
   }
 
+  const pwHash = await hashPassword(rawUser, password);
   let newUser = {
     username: rawUser,
-    password,
     avatar: "",
     credits: 0,
     created_at: new Date().toISOString()
@@ -2064,15 +2058,16 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
   if (supabaseClient) {
     const { data, error } = await supabaseClient
       .from(NGL_CONFIG.USERS_TABLE)
-      .insert({ username: rawUser, password, avatar: "", credits: 0 })
-      .select()
+      .insert({ username: rawUser, password: pwHash, avatar: "", credits: 0 })
+      .select("username,avatar,credits,created_at")
       .single();
 
     if (error) {
-      showToast("Sign up error: " + error.message);
+      console.error(error);
+      showToast(error.code === "23505" ? "Username is already taken." : "Sign up error: " + error.message);
       return;
     }
-    if (data) newUser = data;
+    if (data) newUser = stripPassword(data);
   }
 
   db.users.push(newUser);
@@ -2087,17 +2082,46 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
   loginSuccess(newUser);
 });
 
+async function verifyLogin(uname, pass) {
+  const pwHash = await hashPassword(uname, pass);
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.rpc("app_sign_in", {
+      p_username: uname, p_hash: pwHash, p_plain: pass
+    });
+    if (!error) {
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row) { showToast("Invalid username or password."); return null; }
+      const user = stripPassword(row);
+      const i = db.users.findIndex(u => u.username === user.username);
+      if (i === -1) db.users.push(user); else db.users[i] = user;
+      saveLocalDB();
+      syncFromSupabase();
+      return user;
+    }
+    console.error("app_sign_in failed:", error);
+    // Legacy fallback if supabase-setup.sql has not been run yet
+    if (error.code === "PGRST202" || /could not find the function/i.test(error.message || "")) {
+      const r = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select("*").eq("username", uname).maybeSingle();
+      if (r.error) { showToast("Database error: " + r.error.message); return null; }
+      if (r.data && (r.data.password === pwHash || r.data.password === pass)) return stripPassword(r.data);
+      showToast("Invalid username or password. (Run supabase-setup.sql to finish setup.)");
+      return null;
+    }
+    showToast("Sign in error: " + error.message);
+    return null;
+  }
+  const local = db.users.find(u => u.username === uname && (u.password === pwHash || u.password === pass));
+  if (!local) { showToast("Invalid username or password."); return null; }
+  return stripPassword(local);
+}
+
 document.getElementById("signin-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const uname = document.getElementById("signin-username").value.trim().toLowerCase();
   const pass = document.getElementById("signin-password").value;
 
-  await syncFromSupabase();
-  const user = db.users.find(u => u.username === uname && u.password === pass);
-  if (!user) {
-    showToast("Invalid username or password.");
-    return;
-  }
+  const user = await verifyLogin(uname, pass);
+  if (!user) return;
 
   const deviceAccounts = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
   if (!deviceAccounts.includes(user.username)) {
@@ -2172,18 +2196,13 @@ function updateHeaderAndWallet() {
   document.getElementById("settings-username-val").textContent = `@${currentUser.username}`;
   const passBox = document.getElementById("password-display-box");
   const toggleBtn = document.getElementById("toggle-password-btn");
-  if (passwordVisible) {
-    passBox.textContent = currentUser.password;
-    toggleBtn.textContent = "Hide Password";
-  } else {
-    passBox.textContent = "•".repeat((currentUser.password || "").length || 6);
-    toggleBtn.textContent = "Show Password";
-  }
+  passBox.textContent = "••••••••";
+  toggleBtn.textContent = "Protected";
+  toggleBtn.disabled = true;
 }
 
 function toggleShowPassword() {
-  passwordVisible = !passwordVisible;
-  updateHeaderAndWallet();
+  showToast("Passwords are stored securely and cannot be shown.");
 }
 
 async function adjustCredits(username, delta, ruleCode, label) {
