@@ -1820,7 +1820,20 @@ function loadLocalDB() {
 }
 
 function saveLocalDB() {
-  localStorage.setItem(NGL_CONFIG.STORAGE_KEY, JSON.stringify(db));
+  // The phone cache is only ~5 MB. Never let a full cache block likes, comments or posts.
+  try {
+    localStorage.setItem(NGL_CONFIG.STORAGE_KEY, JSON.stringify(db));
+  } catch (_) {
+    try {
+      const light = Object.assign({}, db, {
+        posts: db.posts.map(p => Object.assign({}, p, { media_data: p.media_type === "image" || !p.media_data ? p.media_data : "" })),
+        stories: db.stories.map(x => Object.assign({}, x, { media_data: "" }))
+      });
+      localStorage.setItem(NGL_CONFIG.STORAGE_KEY, JSON.stringify(light));
+    } catch (e2) {
+      try { localStorage.removeItem(NGL_CONFIG.STORAGE_KEY); } catch (_) {}
+    }
+  }
 }
 
 async function fetchUsersSafe() {
