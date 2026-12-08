@@ -1735,90 +1735,149 @@ body {
   <script>
     
     /* ==========================================================================
-   INSTANT NGL - CLEAN MULTI-USER ENGINE, SUPABASE READY, STRICT CREDITS
+   INSTANT NGL - MULTI-USER ENGINE (1 SUPABASE URL + 1 SUPABASE KEY)
    ========================================================================== */
 
-// 1. SUPABASE CONFIGURATION (Replace with your real Project URL & Anon Key)
-const SUPABASE_URL = 'https://vdsllgfyeyapyemtitga.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_jXcVr_XQNemNBMYoBhKdMQ_0cp614gX';
-
-const supabaseClient = (
-  window.supabase &&
-  SUPABASE_URL &&
-  SUPABASE_ANON_KEY &&
-  !SUPABASE_URL.includes('https://vdsllgfyeyapyemtitga.supabase.co') &&
-  !SUPABASE_ANON_KEY.includes('sb_publishable_jXcVr_XQNemNBMYoBhKdMQ_0cp614gX')
-) ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-
-const DB_KEY = 'instant_ngl_clean_db_v2';
-const DEVICE_REGISTERED_KEY = 'instant_ngl_device_signed_up';
-const CURRENT_USER_KEY = 'instant_ngl_active_user';
+const NGL_CONFIG = Object.freeze({
+  STORAGE_KEY: "instant_ngl_v3",
+  DEVICE_SIGNED_UP_KEY: "instant_ngl_device_signed_up",
+  DEVICE_ACCOUNTS_KEY: "instant_ngl_device_accounts",
+  ACTIVE_USER_KEY: "instant_ngl_active_user",
+  SUPABASE_URL: "https://nqbpocylblgvpjhgadnt.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_NVCw8kvuXlD_5IGF9_cyxw_1TizzYQN",
+  SUPABASE_SCHEMA: "public",
+  USERS_TABLE: "users",
+  FOLLOWS_TABLE: "follows",
+  POSTS_TABLE: "posts",
+  POST_LIKES_TABLE: "post_likes",
+  POST_COMMENTS_TABLE: "post_comments",
+  STORIES_TABLE: "stories",
+  STORY_VIEWS_TABLE: "story_views",
+  STORY_LIKES_TABLE: "story_likes",
+  CONFESSIONS_TABLE: "confessions",
+  POLL_INTERVAL_MS: 120000,
+  APP_NAME: "Instant NGL",
+  APP_SHORT_NAME: "Instant NGL"
+});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TWO_DAYS_MS = 2 * DAY_MS;
 const WEEK_MS = 7 * DAY_MS;
 
-// Clean empty database — NO dummy posts, NO seed stories, NO fake users
-function getEmptyDB() {
-  return {
-    users: [],
-    posts: [],
-    stories: [],
-    confessions: []
-  };
-}
+const supabaseClient = (
+  window.supabase &&
+  NGL_CONFIG.SUPABASE_URL &&
+  NGL_CONFIG.SUPABASE_ANON_KEY
+)
+  ? window.supabase.createClient(NGL_CONFIG.SUPABASE_URL, NGL_CONFIG.SUPABASE_ANON_KEY, {
+      db: { schema: NGL_CONFIG.SUPABASE_SCHEMA }
+    })
+  : null;
 
-function loadDB() {
-  const raw = localStorage.getItem(DB_KEY);
-  if (!raw) {
-    const empty = getEmptyDB();
-    saveDB(empty);
-    return empty;
-  }
-  return JSON.parse(raw);
-}
+let db = {
+  users: [],
+  follows: [],
+  posts: [],
+  postLikes: [],
+  postComments: [],
+  stories: [],
+  storyViews: [],
+  storyLikes: [],
+  confessions: []
+};
 
-function saveDB(db) {
-  localStorage.setItem(DB_KEY, JSON.stringify(db));
-  if (supabaseClient) {
-    syncSnapshotToSupabase(db).catch(() => {});
-  }
-}
-
-async function syncSnapshotToSupabase(db) {
-  // Optional cloud sync if you create a `app_state` table with (id text primary key, payload jsonb)
-  await supabaseClient.from('app_state').upsert({
-    id: 'instant_ngl_main',
-    payload: db,
-    updated_at: new Date().toISOString()
-  });
-}
-
-async function pullSnapshotFromSupabase() {
-  if (!supabaseClient) return;
-  const { data, error } = await supabaseClient
-    .from('app_state')
-    .select('payload')
-    .eq('id', 'instant_ngl_main')
-    .single();
-  if (!error && data && data.payload) {
-    db = data.payload;
-    localStorage.setItem(DB_KEY, JSON.stringify(db));
-    if (currentUser) {
-      currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
-      refreshAllUI();
-    }
-  }
-}
-
-let db = loadDB();
 let currentUser = null;
 let viewedProfileUsername = null;
-let currentProfileTab = 'posts';
+let currentProfileTab = "posts";
 let passwordVisible = false;
 let deferredInstallPrompt = null;
+let pollTimer = null;
 
-// ================= PWA / CREATE SHORTCUT =================
+function loadLocalDB() {
+  const raw = localStorage.getItem(NGL_CONFIG.STORAGE_KEY);
+  if (raw) {
+    try {
+      db = Object.assign(db, JSON.parse(raw));
+    } catch (_) {}
+  }
+}
+
+function saveLocalDB() {
+  localStorage.setItem(NGL_CONFIG.STORAGE_KEY, JSON.stringify(db));
+}
+
+async function syncFromSupabase() {
+  loadLocalDB();
+  if (!supabaseClient) return;
+
+  try {
+    const [
+      usersRes,
+      followsRes,
+      postsRes,
+      likesRes,
+      commentsRes,
+      storiesRes,
+      storyViewsRes,
+      storyLikesRes,
+      confessionsRes
+    ] = await Promise.all([
+      supabaseClient.from(NGL_CONFIG.USERS_TABLE).select("*"),
+      supabaseClient.from(NGL_CONFIG.FOLLOWS_TABLE).select("*"),
+      supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("*").order("created_at", { ascending: false }),
+      supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).select("*"),
+      supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).select("*").order("created_at", { ascending: true }),
+      supabaseClient.from(NGL_CONFIG.STORIES_TABLE).select("*").order("created_at", { ascending: false }),
+      supabaseClient.from(NGL_CONFIG.STORY_VIEWS_TABLE).select("*"),
+      supabaseClient.from(NGL_CONFIG.STORY_LIKES_TABLE).select("*"),
+      supabaseClient.from(NGL_CONFIG.CONFESSIONS_TABLE).select("*").order("created_at", { ascending: false })
+    ]);
+
+    if (!usersRes.error && usersRes.data) db.users = usersRes.data;
+    if (!followsRes.error && followsRes.data) db.follows = followsRes.data;
+    if (!postsRes.error && postsRes.data) db.posts = postsRes.data;
+    if (!likesRes.error && likesRes.data) db.postLikes = likesRes.data;
+    if (!commentsRes.error && commentsRes.data) db.postComments = commentsRes.data;
+    if (!storiesRes.error && storiesRes.data) db.stories = storiesRes.data;
+    if (!storyViewsRes.error && storyViewsRes.data) db.storyViews = storyViewsRes.data;
+    if (!storyLikesRes.error && storyLikesRes.data) db.storyLikes = storyLikesRes.data;
+    if (!confessionsRes.error && confessionsRes.data) db.confessions = confessionsRes.data;
+
+    saveLocalDB();
+
+    if (currentUser) {
+      currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
+      updateHeaderAndWallet();
+      renderStories();
+      renderFeed();
+      renderPrivateInbox();
+    }
+  } catch (err) {
+    console.warn("Supabase sync error:", err);
+  }
+}
+
+function getFollowers(username) {
+  return db.follows
+    .filter(f => f.following_username === username)
+    .map(f => f.follower_username);
+}
+
+function getFollowing(username) {
+  return db.follows
+    .filter(f => f.follower_username === username)
+    .map(f => f.following_username);
+}
+
+function showToast(msg) {
+  const toast = document.getElementById("toast");
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.remove("hidden");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
+}
+
 function initPWA() {
   const svgIcon = encodeURIComponent(`
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
@@ -1834,63 +1893,60 @@ function initPWA() {
   `);
 
   const manifest = {
-    name: 'Instant NGL',
-    short_name: 'Instant NGL',
-    start_url: './',
-    display: 'standalone',
-    background_color: '#0a0a0f',
-    theme_color: '#ff2a85',
+    name: NGL_CONFIG.APP_NAME,
+    short_name: NGL_CONFIG.APP_SHORT_NAME,
+    start_url: "./",
+    display: "standalone",
+    background_color: "#0a0a0f",
+    theme_color: "#ff2a85",
     icons: [{
       src: `data:image/svg+xml,${svgIcon}`,
-      sizes: '512x512',
-      type: 'image/svg+xml',
-      purpose: 'any maskable'
+      sizes: "512x512",
+      type: "image/svg+xml",
+      purpose: "any maskable"
     }]
   };
 
-  const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-  document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+  const manifestLink = document.getElementById("pwa-manifest");
+  if (manifestLink) {
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+    manifestLink.href = URL.createObjectURL(manifestBlob);
+  }
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     const swCode = `
-      self.addEventListener('install', (e) => self.skipWaiting());
-      self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+      self.addEventListener("install", (e) => self.skipWaiting());
+      self.addEventListener("fetch", (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
     `;
-    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+    const swBlob = new Blob([swCode], { type: "application/javascript" });
     navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
   }
 
-  window.addEventListener('beforeinstallprompt', (e) => {
+  window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    document.getElementById('install-app-btn').classList.remove('hidden');
+    const installBtn = document.getElementById("install-app-btn");
+    if (installBtn) installBtn.classList.remove("hidden");
   });
 
-  document.getElementById('install-app-btn').addEventListener('click', async () => {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      document.getElementById('install-app-btn').classList.add('hidden');
-    } else {
-      showToast('Use browser menu (⋮) → "Add to Home screen" or "Create shortcut".');
-    }
-  });
+  const installBtn = document.getElementById("install-app-btn");
+  if (installBtn) {
+    installBtn.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installBtn.classList.add("hidden");
+      } else {
+        showToast("Tap browser menu to Add to Home screen or Create shortcut.");
+      }
+    });
+  }
 }
 
-// ================= TOAST =================
-function showToast(msg) {
-  const toast = document.getElementById('toast');
-  toast.textContent = msg;
-  toast.classList.remove('hidden');
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
-}
-
-// ================= AUTH & ACCOUNT PICKER =================
 function initAuthUI() {
-  const hasSignedUpOnDevice = localStorage.getItem(DEVICE_REGISTERED_KEY) === 'true';
-  const savedActiveUsername = localStorage.getItem(CURRENT_USER_KEY);
+  const hasSignedUpOnDevice = localStorage.getItem(NGL_CONFIG.DEVICE_SIGNED_UP_KEY) === "true";
+  const savedActiveUsername = localStorage.getItem(NGL_CONFIG.ACTIVE_USER_KEY);
 
   if (savedActiveUsername) {
     const found = db.users.find(u => u.username === savedActiveUsername);
@@ -1900,40 +1956,40 @@ function initAuthUI() {
     }
   }
 
-  document.getElementById('auth-overlay').classList.remove('hidden');
-  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById("auth-overlay").classList.remove("hidden");
+  document.getElementById("app-shell").classList.add("hidden");
 
   if (hasSignedUpOnDevice) {
-    document.getElementById('signup-form').classList.add('hidden');
-    document.getElementById('auth-toggle-area').classList.add('hidden');
-    showGoogleStyleAccountPicker();
+    document.getElementById("signup-form").classList.add("hidden");
+    document.getElementById("auth-toggle-area").classList.add("hidden");
+    showSavedAccountPicker();
   } else {
-    document.getElementById('signup-form').classList.remove('hidden');
-    document.getElementById('signin-form').classList.add('hidden');
-    document.getElementById('saved-account-view').classList.add('hidden');
+    document.getElementById("signup-form").classList.remove("hidden");
+    document.getElementById("signin-form").classList.add("hidden");
+    document.getElementById("saved-account-view").classList.add("hidden");
   }
 }
 
-function showGoogleStyleAccountPicker() {
-  const deviceAccounts = JSON.parse(localStorage.getItem('instant_ngl_device_accounts') || '[]');
-  const listEl = document.getElementById('saved-account-list');
-  listEl.innerHTML = '';
+function showSavedAccountPicker() {
+  const deviceAccounts = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
+  const listEl = document.getElementById("saved-account-list");
+  listEl.innerHTML = "";
 
   const validAccounts = deviceAccounts.filter(uname => db.users.some(u => u.username === uname));
 
   if (validAccounts.length > 0) {
-    document.getElementById('saved-account-view').classList.remove('hidden');
-    document.getElementById('signin-form').classList.add('hidden');
+    document.getElementById("saved-account-view").classList.remove("hidden");
+    document.getElementById("signin-form").classList.add("hidden");
 
     validAccounts.forEach(uname => {
       const userObj = db.users.find(u => u.username === uname);
-      const card = document.createElement('div');
-      card.className = 'google-style-account-card';
+      const card = document.createElement("div");
+      card.className = "google-style-account-card";
       card.innerHTML = `
         <div class="g-card-avatar">${renderAvatarInner(userObj)}</div>
         <div class="g-card-info">
           <strong>@${escapeHTML(userObj.username)}</strong>
-          <span>Instant NGL Account • Tap to Sign In</span>
+          <span>${NGL_CONFIG.APP_NAME} Account</span>
         </div>
         <i class="fa-solid fa-chevron-right" style="color:var(--text-muted)"></i>
       `;
@@ -1941,99 +1997,112 @@ function showGoogleStyleAccountPicker() {
       listEl.appendChild(card);
     });
   } else {
-    document.getElementById('saved-account-view').classList.add('hidden');
-    document.getElementById('signin-form').classList.remove('hidden');
+    document.getElementById("saved-account-view").classList.add("hidden");
+    document.getElementById("signin-form").classList.remove("hidden");
   }
 }
 
-document.getElementById('auth-toggle-btn').addEventListener('click', () => {
-  const signupForm = document.getElementById('signup-form');
-  const signinForm = document.getElementById('signin-form');
-  const toggleText = document.getElementById('auth-toggle-text');
-  const toggleBtn = document.getElementById('auth-toggle-btn');
+document.getElementById("auth-toggle-btn").addEventListener("click", () => {
+  const signupForm = document.getElementById("signup-form");
+  const signinForm = document.getElementById("signin-form");
+  const toggleText = document.getElementById("auth-toggle-text");
+  const toggleBtn = document.getElementById("auth-toggle-btn");
 
-  if (signupForm.classList.contains('hidden')) {
-    signupForm.classList.remove('hidden');
-    signinForm.classList.add('hidden');
-    toggleText.textContent = 'Already have an account?';
-    toggleBtn.textContent = 'Sign In';
+  if (signupForm.classList.contains("hidden")) {
+    signupForm.classList.remove("hidden");
+    signinForm.classList.add("hidden");
+    toggleText.textContent = "Already have an account?";
+    toggleBtn.textContent = "Sign In";
   } else {
-    signupForm.classList.add('hidden');
-    signinForm.classList.remove('hidden');
-    toggleText.textContent = 'Need an account?';
-    toggleBtn.textContent = 'Sign Up';
+    signupForm.classList.add("hidden");
+    signinForm.classList.remove("hidden");
+    toggleText.textContent = "Need an account?";
+    toggleBtn.textContent = "Sign Up";
   }
 });
 
-document.getElementById('switch-to-manual-signin').addEventListener('click', () => {
-  document.getElementById('saved-account-view').classList.add('hidden');
-  document.getElementById('signin-form').classList.remove('hidden');
-  document.getElementById('back-to-picker-btn').classList.remove('hidden');
+document.getElementById("switch-to-manual-signin").addEventListener("click", () => {
+  document.getElementById("saved-account-view").classList.add("hidden");
+  document.getElementById("signin-form").classList.remove("hidden");
+  document.getElementById("back-to-picker-btn").classList.remove("hidden");
 });
 
-document.getElementById('back-to-picker-btn').addEventListener('click', () => {
-  showGoogleStyleAccountPicker();
+document.getElementById("back-to-picker-btn").addEventListener("click", () => {
+  showSavedAccountPicker();
 });
 
-document.getElementById('signup-form').addEventListener('submit', (e) => {
+document.getElementById("signup-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (localStorage.getItem(DEVICE_REGISTERED_KEY) === 'true') {
-    showToast('Sign up is disabled on this device. Please sign in.');
+  if (localStorage.getItem(NGL_CONFIG.DEVICE_SIGNED_UP_KEY) === "true") {
+    showToast("Sign up is already completed on this device. Please sign in.");
     initAuthUI();
     return;
   }
 
-  const rawUser = document.getElementById('signup-username').value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
-  const password = document.getElementById('signup-password').value.trim();
+  const rawUser = document.getElementById("signup-username").value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, "");
+  const password = document.getElementById("signup-password").value.trim();
 
-  if (!rawUser || password.length < 4) {
-    showToast('Enter a valid username and password (min 4 chars).');
+  if (rawUser.length < 2 || password.length < 4) {
+    showToast("Enter a valid username and password (at least 4 characters).");
     return;
   }
 
+  await syncFromSupabase();
   if (db.users.some(u => u.username === rawUser)) {
-    showToast('Username already exists.');
+    showToast("Username is already taken.");
     return;
   }
 
-  const newUser = {
+  let newUser = {
     username: rawUser,
     password,
-    avatar: '',
+    avatar: "",
     credits: 0,
-    followers: [],
-    following: [],
-    postTimestamps: [],
-    storyTimestamps: []
+    created_at: new Date().toISOString()
   };
 
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient
+      .from(NGL_CONFIG.USERS_TABLE)
+      .insert({ username: rawUser, password, avatar: "", credits: 0 })
+      .select()
+      .single();
+
+    if (error) {
+      showToast("Sign up error: " + error.message);
+      return;
+    }
+    if (data) newUser = data;
+  }
+
   db.users.push(newUser);
-  saveDB(db);
+  saveLocalDB();
 
-  localStorage.setItem(DEVICE_REGISTERED_KEY, 'true');
-  const deviceAccounts = JSON.parse(localStorage.getItem('instant_ngl_device_accounts') || '[]');
+  localStorage.setItem(NGL_CONFIG.DEVICE_SIGNED_UP_KEY, "true");
+  const deviceAccounts = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
   if (!deviceAccounts.includes(rawUser)) deviceAccounts.push(rawUser);
-  localStorage.setItem('instant_ngl_device_accounts', JSON.stringify(deviceAccounts));
+  localStorage.setItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY, JSON.stringify(deviceAccounts));
 
-  showToast(`Welcome @${rawUser}!`);
+  showToast(`Welcome @${rawUser}`);
   loginSuccess(newUser);
 });
 
-document.getElementById('signin-form').addEventListener('submit', (e) => {
+document.getElementById("signin-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const uname = document.getElementById('signin-username').value.trim().toLowerCase();
-  const pass = document.getElementById('signin-password').value;
+  const uname = document.getElementById("signin-username").value.trim().toLowerCase();
+  const pass = document.getElementById("signin-password").value;
 
+  await syncFromSupabase();
   const user = db.users.find(u => u.username === uname && u.password === pass);
   if (!user) {
-    showToast('Invalid username or password.');
+    showToast("Invalid username or password.");
     return;
   }
 
-  const deviceAccounts = JSON.parse(localStorage.getItem('instant_ngl_device_accounts') || '[]');
+  const deviceAccounts = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
   if (!deviceAccounts.includes(user.username)) {
     deviceAccounts.push(user.username);
-    localStorage.setItem('instant_ngl_device_accounts', JSON.stringify(deviceAccounts));
+    localStorage.setItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY, JSON.stringify(deviceAccounts));
   }
 
   loginSuccess(user);
@@ -2041,39 +2110,44 @@ document.getElementById('signin-form').addEventListener('submit', (e) => {
 
 function loginSuccess(user) {
   currentUser = user;
-  localStorage.setItem(CURRENT_USER_KEY, user.username);
-  document.getElementById('auth-overlay').classList.add('hidden');
-  document.getElementById('app-shell').classList.remove('hidden');
+  localStorage.setItem(NGL_CONFIG.ACTIVE_USER_KEY, user.username);
+  document.getElementById("auth-overlay").classList.add("hidden");
+  document.getElementById("app-shell").classList.remove("hidden");
   refreshAllUI();
-  navigateTo('home');
+  navigateTo("home");
 }
 
 function logoutUser() {
   currentUser = null;
-  localStorage.removeItem(CURRENT_USER_KEY);
+  localStorage.removeItem(NGL_CONFIG.ACTIVE_USER_KEY);
   passwordVisible = false;
   initAuthUI();
 }
 
-// ================= NAVIGATION =================
-function navigateTo(pageId) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+async function navigateTo(pageId) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
   const target = document.getElementById(pageId);
-  if (target) target.classList.add('active');
+  if (target) target.classList.add("active");
 
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.target === pageId);
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.target === pageId);
   });
 
-  if (pageId === 'home') {
+  await syncFromSupabase();
+  if (currentUser) {
+    currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
+  }
+  updateHeaderAndWallet();
+
+  if (pageId === "home") {
     renderStories();
     renderFeed();
-  } else if (pageId === 'search') {
-    renderSearchUsers(document.getElementById('search-input').value.trim().toLowerCase());
-  } else if (pageId === 'notificationConfession') {
+  } else if (pageId === "search") {
+    renderSearchUsers(document.getElementById("search-input").value.trim().toLowerCase());
+  } else if (pageId === "notificationConfession") {
     renderPrivateInbox();
-  } else if (pageId === 'credits' || pageId === 'settingsAccount') {
-    updateHeaderAndWallet();
+  } else if (pageId === "account") {
+    renderProfilePage(viewedProfileUsername || currentUser.username);
   }
 }
 
@@ -2088,21 +2162,22 @@ function refreshAllUI() {
 function updateHeaderAndWallet() {
   if (!currentUser) return;
   currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
-  document.getElementById('header-credit-count').textContent = currentUser.credits;
-  document.getElementById('wallet-credit-count').textContent = currentUser.credits;
-  document.getElementById('credit-username').textContent = `@${currentUser.username}`;
-  document.getElementById('credit-avatar').innerHTML = renderAvatarInner(currentUser);
-  document.getElementById('my-story-avatar').innerHTML = renderAvatarInner(currentUser);
 
-  document.getElementById('settings-username-val').textContent = `@${currentUser.username}`;
-  const passBox = document.getElementById('password-display-box');
-  const toggleBtn = document.getElementById('toggle-password-btn');
+  document.getElementById("header-credit-count").textContent = currentUser.credits ?? 0;
+  document.getElementById("wallet-credit-count").textContent = currentUser.credits ?? 0;
+  document.getElementById("credit-username").textContent = `@${currentUser.username}`;
+  document.getElementById("credit-avatar").innerHTML = renderAvatarInner(currentUser);
+  document.getElementById("my-story-avatar").innerHTML = renderAvatarInner(currentUser);
+
+  document.getElementById("settings-username-val").textContent = `@${currentUser.username}`;
+  const passBox = document.getElementById("password-display-box");
+  const toggleBtn = document.getElementById("toggle-password-btn");
   if (passwordVisible) {
     passBox.textContent = currentUser.password;
-    toggleBtn.textContent = 'Hide Password';
+    toggleBtn.textContent = "Hide Password";
   } else {
-    passBox.textContent = '•'.repeat(currentUser.password.length);
-    toggleBtn.textContent = 'Show Password';
+    passBox.textContent = "•".repeat((currentUser.password || "").length || 6);
+    toggleBtn.textContent = "Show Password";
   }
 }
 
@@ -2111,43 +2186,57 @@ function toggleShowPassword() {
   updateHeaderAndWallet();
 }
 
-// ================= STRICT CREDIT ENGINE (+ / -) =================
-function adjustCredits(username, delta, reason) {
+async function adjustCredits(username, delta, ruleCode, label) {
   const user = db.users.find(u => u.username === username);
   if (!user) return;
-  user.credits = Math.max(0, user.credits + delta);
-  saveDB(db);
+
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.rpc("fn_adjust_credits", {
+      p_username: username,
+      p_delta: delta,
+      p_rule_code: ruleCode
+    });
+    if (!error && typeof data === "number") {
+      user.credits = data;
+    } else {
+      user.credits = Math.max(0, (user.credits || 0) + delta);
+      await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update({ credits: user.credits }).eq("username", username);
+    }
+  } else {
+    user.credits = Math.max(0, (user.credits || 0) + delta);
+  }
+
+  saveLocalDB();
   if (currentUser && currentUser.username === username) {
     currentUser = user;
     updateHeaderAndWallet();
-    const sign = delta > 0 ? `+${delta}` : `${delta}`;
-    showToast(`${sign} Credit${Math.abs(delta) === 1 ? '' : 's'} (${reason})`);
+    const prefix = delta > 0 ? `+${delta}` : `${delta}`;
+    showToast(`${prefix} Credit (${label})`);
   }
 }
 
-// ================= STORIES (24H + FOLLOWERS ONLY) =================
 function openCreateStoryModal() {
-  document.getElementById('story-text-input').value = '';
-  document.getElementById('story-media-input').value = '';
-  document.getElementById('story-file-label').textContent = 'Optional Image or Video';
-  document.getElementById('create-story-modal').classList.remove('hidden');
+  document.getElementById("story-text-input").value = "";
+  document.getElementById("story-media-input").value = "";
+  document.getElementById("story-file-label").textContent = "Optional Image or Video";
+  document.getElementById("create-story-modal").classList.remove("hidden");
 }
 
 function closeModal(id) {
-  document.getElementById(id).classList.add('hidden');
+  document.getElementById(id).classList.add("hidden");
 }
 
-document.getElementById('story-media-input').addEventListener('change', (e) => {
+document.getElementById("story-media-input").addEventListener("change", (e) => {
   const file = e.target.files[0];
-  if (file) document.getElementById('story-file-label').textContent = file.name;
+  if (file) document.getElementById("story-file-label").textContent = file.name;
 });
 
-document.getElementById('publish-story-btn').addEventListener('click', async () => {
-  const text = document.getElementById('story-text-input').value.trim();
-  const file = document.getElementById('story-media-input').files[0];
+document.getElementById("publish-story-btn").addEventListener("click", async () => {
+  const text = document.getElementById("story-text-input").value.trim();
+  const file = document.getElementById("story-media-input").files[0];
 
   if (!text && !file) {
-    showToast('Add a caption or image/video.');
+    showToast("Write a caption or attach an image/video.");
     return;
   }
 
@@ -2155,165 +2244,196 @@ document.getElementById('publish-story-btn').addEventListener('click', async () 
   let mediaData = null;
 
   if (file) {
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-      showToast('Stories only accept Image or Video files.');
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      showToast("Stories only support image or video files.");
       return;
     }
-    mediaType = file.type.startsWith('image/') ? 'image' : 'video';
+    mediaType = file.type.startsWith("image/") ? "image" : "video";
     mediaData = await readFileAsDataURL(file);
   }
 
   const now = Date.now();
-  db.stories.unshift({
-    id: 'story_' + now,
-    author: currentUser.username,
-    text,
-    mediaType,
-    mediaData,
-    views: [],
-    likes: [],
-    createdAt: now
-  });
+  const newStory = {
+    id: crypto.randomUUID ? crypto.randomUUID() : ("story_" + now),
+    author_username: currentUser.username,
+    story_text: text,
+    media_type: mediaType,
+    media_data: mediaData,
+    created_at: new Date(now).toISOString(),
+    expires_at: new Date(now + DAY_MS).toISOString()
+  };
 
-  const userObj = db.users.find(u => u.username === currentUser.username);
-  userObj.storyTimestamps = userObj.storyTimestamps.filter(ts => now - ts <= TWO_DAYS_MS);
-  userObj.storyTimestamps.push(now);
-
-  if (userObj.storyTimestamps.length >= 3) {
-    userObj.storyTimestamps = [];
-    adjustCredits(currentUser.username, 9, '3 Stories in 2 Days');
-  } else {
-    showToast(`Story shared (${userObj.storyTimestamps.length}/3 in 2 days for +9 credits)`);
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.from(NGL_CONFIG.STORIES_TABLE).insert(newStory).select().single();
+    if (error) {
+      showToast("Story error: " + error.message);
+      return;
+    }
+    if (data) Object.assign(newStory, data);
   }
 
-  saveDB(db);
-  closeModal('create-story-modal');
+  db.stories.unshift(newStory);
+  saveLocalDB();
+
+  const recent2Days = db.stories.filter(s =>
+    s.author_username === currentUser.username &&
+    (now - new Date(s.created_at).getTime()) <= TWO_DAYS_MS
+  );
+  if (recent2Days.length > 0 && recent2Days.length % 3 === 0) {
+    await adjustCredits(currentUser.username, 9, "STORIES_3_2DAYS", "3 Stories in 2 Days");
+  } else {
+    showToast("Story shared");
+  }
+
+  closeModal("create-story-modal");
   renderStories();
 });
 
 function renderStories() {
-  const tray = document.getElementById('story-tray');
+  const tray = document.getElementById("story-tray");
   const addBtn = tray.firstElementChild;
-  tray.innerHTML = '';
+  tray.innerHTML = "";
   tray.appendChild(addBtn);
 
   const now = Date.now();
-  db.stories = db.stories.filter(s => now - s.createdAt < DAY_MS);
-  saveDB(db);
+  const followingSet = new Set(getFollowing(currentUser.username));
+  const allowedAuthors = new Set([currentUser.username, ...followingSet]);
 
-  const allowedAuthors = new Set([currentUser.username, ...currentUser.following]);
-  const visibleStories = db.stories.filter(s => allowedAuthors.has(s.author));
+  const activeStories = db.stories.filter(s => {
+    const exp = s.expires_at ? new Date(s.expires_at).getTime() : (new Date(s.created_at).getTime() + DAY_MS);
+    return exp > now && allowedAuthors.has(s.author_username);
+  });
 
   const latestByAuthor = new Map();
-  visibleStories.forEach(s => {
-    if (!latestByAuthor.has(s.author)) latestByAuthor.set(s.author, s);
+  activeStories.forEach(s => {
+    if (!latestByAuthor.has(s.author_username)) {
+      latestByAuthor.set(s.author_username, s);
+    }
   });
 
   latestByAuthor.forEach((story, authorName) => {
-    const authorUser = db.users.find(u => u.username === authorName);
-    const card = document.createElement('div');
-    card.className = 'story-card';
+    const authorUser = db.users.find(u => u.username === authorName) || { username: authorName, avatar: "" };
+    const card = document.createElement("div");
+    card.className = "story-card";
     card.innerHTML = `
       <div class="story-avatar-ring">
         <div class="story-avatar">${renderAvatarInner(authorUser)}</div>
       </div>
-      <span class="story-username">${authorName === currentUser.username ? 'My Story' : '@' + escapeHTML(authorName)}</span>
+      <span class="story-username">${authorName === currentUser.username ? "My Story" : "@" + escapeHTML(authorName)}</span>
     `;
     card.onclick = () => openStoryViewer(story.id);
     tray.appendChild(card);
   });
 }
 
-function openStoryViewer(storyId) {
+async function openStoryViewer(storyId) {
   const story = db.stories.find(s => s.id === storyId);
   if (!story) return;
 
-  const isOwner = story.author === currentUser.username;
-  if (!isOwner && !story.views.includes(currentUser.username)) {
-    story.views.push(currentUser.username);
-    saveDB(db);
+  const isOwner = story.author_username === currentUser.username;
+  const alreadyViewed = db.storyViews.some(v => v.story_id === story.id && v.viewer_username === currentUser.username);
+
+  if (!isOwner && !alreadyViewed) {
+    const viewRow = { story_id: story.id, viewer_username: currentUser.username };
+    db.storyViews.push(viewRow);
+    saveLocalDB();
+    if (supabaseClient) {
+      await supabaseClient.from(NGL_CONFIG.STORY_VIEWS_TABLE).upsert(viewRow);
+    }
   }
 
-  const authorObj = db.users.find(u => u.username === story.author);
-  document.getElementById('viewer-avatar').innerHTML = renderAvatarInner(authorObj);
-  document.getElementById('viewer-username').textContent = `@${story.author}`;
-  document.getElementById('viewer-time').textContent = timeAgo(story.createdAt);
+  const authorObj = db.users.find(u => u.username === story.author_username) || { username: story.author_username, avatar: "" };
+  document.getElementById("viewer-avatar").innerHTML = renderAvatarInner(authorObj);
+  document.getElementById("viewer-username").textContent = `@${story.author_username}`;
+  document.getElementById("viewer-time").textContent = timeAgo(new Date(story.created_at).getTime());
 
-  const bodyEl = document.getElementById('story-viewer-body');
-  bodyEl.innerHTML = '';
-  if (story.mediaType === 'image') {
-    bodyEl.innerHTML += `<img src="${story.mediaData}" alt="Story">`;
-  } else if (story.mediaType === 'video') {
-    bodyEl.innerHTML += `<video src="${story.mediaData}" controls autoplay></video>`;
+  const bodyEl = document.getElementById("story-viewer-body");
+  bodyEl.innerHTML = "";
+  if (story.media_type === "image") {
+    bodyEl.innerHTML += `<img src="${story.media_data}" alt="Story">`;
+  } else if (story.media_type === "video") {
+    bodyEl.innerHTML += `<video src="${story.media_data}" controls autoplay playsinline></video>`;
   }
-  if (story.text) {
-    bodyEl.innerHTML += `<p style="font-size:1.15rem; font-weight:700;">${escapeHTML(story.text)}</p>`;
+  if (story.story_text) {
+    bodyEl.innerHTML += `<p style="font-size:1.15rem; font-weight:700;">${escapeHTML(story.story_text)}</p>`;
   }
 
-  const footerEl = document.getElementById('story-viewer-footer');
+  const storyLikesList = db.storyLikes.filter(l => l.story_id === story.id).map(l => l.liker_username);
+  const storyViewsList = db.storyViews.filter(v => v.story_id === story.id).map(v => v.viewer_username);
+
+  const footerEl = document.getElementById("story-viewer-footer");
   if (isOwner) {
     footerEl.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span><i class="fa-solid fa-eye"></i> <strong>${story.views.length}</strong> Views</span>
-        <span><i class="fa-solid fa-heart" style="color:#ff2a55"></i> <strong>${story.likes.length}</strong> Reactions</span>
+        <span><i class="fa-solid fa-eye"></i> <strong>${storyViewsList.length}</strong> Views</span>
+        <span><i class="fa-solid fa-heart" style="color:#ff2a55"></i> <strong>${storyLikesList.length}</strong> Likes</span>
       </div>
       <p class="muted-text" style="margin-top:6px; font-size:0.76rem;">
-        Liked by: ${story.likes.length ? story.likes.map(u => '@' + u).join(', ') : 'No reactions yet'}
+        Liked by: ${storyLikesList.length ? storyLikesList.map(u => "@" + u).join(", ") : "No likes yet"}
       </p>
     `;
   } else {
-    const alreadyLiked = story.likes.includes(currentUser.username);
+    const alreadyLiked = storyLikesList.includes(currentUser.username);
     footerEl.innerHTML = `
-      <button type="button" class="btn-gradient full-width" ${alreadyLiked ? 'disabled' : ''} onclick="likeStory('${story.id}')">
-        <i class="fa-solid fa-heart"></i> ${alreadyLiked ? 'Liked Story' : 'Like Story (+3 Credits)'}
+      <button type="button" class="btn-gradient full-width" ${alreadyLiked ? "disabled" : ""} onclick="likeStory('${story.id}')">
+        <i class="fa-solid fa-heart"></i> ${alreadyLiked ? "Liked Story" : "Like Story (+3 Credits)"}
       </button>
     `;
   }
 
-  document.getElementById('story-viewer-modal').classList.remove('hidden');
+  document.getElementById("story-viewer-modal").classList.remove("hidden");
 }
 
-function likeStory(storyId) {
+async function likeStory(storyId) {
   const story = db.stories.find(s => s.id === storyId);
-  if (!story || story.author === currentUser.username || story.likes.includes(currentUser.username)) return;
-  story.likes.push(currentUser.username);
-  saveDB(db);
-  adjustCredits(currentUser.username, 3, 'Liked Story');
+  if (!story || story.author_username === currentUser.username) return;
+
+  const exists = db.storyLikes.some(l => l.story_id === storyId && l.liker_username === currentUser.username);
+  if (exists) return;
+
+  const row = { story_id: storyId, liker_username: currentUser.username };
+  db.storyLikes.push(row);
+  saveLocalDB();
+
+  if (supabaseClient) {
+    await supabaseClient.from(NGL_CONFIG.STORY_LIKES_TABLE).upsert(row);
+  }
+
+  await adjustCredits(currentUser.username, 3, "LIKE_STORY", "Liked Story");
   openStoryViewer(storyId);
 }
 
-// ================= CREATE POST / REEL =================
-document.getElementById('post-media-input').addEventListener('change', async (e) => {
+document.getElementById("post-media-input").addEventListener("change", async (e) => {
   const file = e.target.files[0];
-  const previewBox = document.getElementById('media-preview-box');
+  const previewBox = document.getElementById("media-preview-box");
   if (!file) return;
 
-  const allowed = file.type.startsWith('image/') || file.type.startsWith('video/') || file.type.startsWith('audio/');
+  const allowed = file.type.startsWith("image/") || file.type.startsWith("video/") || file.type.startsWith("audio/");
   if (!allowed) {
-    e.target.value = '';
-    showToast('Documents are not allowed. Only Image, Video (Reel), or Music.');
+    e.target.value = "";
+    showToast("Documents are not allowed. Only Image, Video (Reel), or Music.");
     return;
   }
 
-  document.getElementById('file-label').textContent = file.name;
+  document.getElementById("file-label").textContent = file.name;
   const dataUrl = await readFileAsDataURL(file);
-  previewBox.classList.remove('hidden');
+  previewBox.classList.remove("hidden");
 
-  if (file.type.startsWith('image/')) {
+  if (file.type.startsWith("image/")) {
     previewBox.innerHTML = `<img src="${dataUrl}">`;
-  } else if (file.type.startsWith('video/')) {
-    prreviewBox.innerHTML = `<video src="${dataUrl}" controls></video>`;
+  } else if (file.type.startsWith("video/")) {
+    previewBox.innerHTML = `<video src="${dataUrl}" controls playsinline></video>`;
   } else {
     previewBox.innerHTML = `<audio src="${dataUrl}" controls style="width:100%"></audio>`;
   }
 });
 
-document.getElementById('submit-post-btn').addEventListener('click', async () => {
-  const caption = document.getElementById('post-caption').value.trim();
-  const file = document.getElementById('post-media-input').files[0];
+document.getElementById("submit-post-btn").addEventListener("click", async () => {
+  const caption = document.getElementById("post-caption").value.trim();
+  const file = document.getElementById("post-media-input").files[0];
 
   if (!caption && !file) {
-    showToast('Write a caption or attach media first.');
+    showToast("Write a caption or attach media first.");
     return;
   }
 
@@ -2321,103 +2441,112 @@ document.getElementById('submit-post-btn').addEventListener('click', async () =>
   let mediaData = null;
 
   if (file) {
-    if (file.type.startsWith('image/')) mediaType = 'image';
-    else if (file.type.startsWith('video/')) mediaType = 'video';
-    else if (file.type.startsWith('audio/')) mediaType = 'audio';
+    if (file.type.startsWith("image/")) mediaType = "image";
+    else if (file.type.startsWith("video/")) mediaType = "video";
+    else if (file.type.startsWith("audio/")) mediaType = "audio";
     else {
-      showToast('Invalid file type.');
+      showToast("Invalid file type.");
       return;
     }
     mediaData = await readFileAsDataURL(file);
   }
 
   const now = Date.now();
-  db.posts.unshift({
-    id: 'post_' + now,
-    author: currentUser.username,
+  const newPost = {
+    id: crypto.randomUUID ? crypto.randomUUID() : ("post_" + now),
+    author_username: currentUser.username,
     caption,
-    mediaType,
-    mediaData,
-    likes: [],
-    comments: [],
-    createdAt: now
-  });
+    media_type: mediaType,
+    media_data: mediaData,
+    created_at: new Date(now).toISOString()
+  };
 
-  const userObj = db.users.find(u => u.username === currentUser.username);
-  userObj.postTimestamps = userObj.postTimestamps.filter(ts => now - ts <= WEEK_MS);
-  userObj.postTimestamps.push(now);
-
-  if (userObj.postTimestamps.length >= 5) {
-    userObj.postTimestamps = [];
-    adjustCredits(currentUser.username, 10, '5 Posts in 1 Week');
-  } else {
-    showToast(`Published! (${userObj.postTimestamps.length}/5 this week for +10 credits)`);
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.from(NGL_CONFIG.POSTS_TABLE).insert(newPost).select().single();
+    if (error) {
+      showToast("Post error: " + error.message);
+      return;
+    }
+    if (data) Object.assign(newPost, data);
   }
 
-  saveDB(db);
-  document.getElementById('post-caption').value = '';
-  document.getElementById('post-media-input').value = '';
-  document.getElementById('file-label').textContent = 'Attach Image, Video (Reel), or Music (No Documents)';
-  document.getElementById('media-preview-box').classList.add('hidden');
+  db.posts.unshift(newPost);
+  saveLocalDB();
 
-  navigateTo('home');
+  const recentWeek = db.posts.filter(p =>
+    p.author_username === currentUser.username &&
+    (now - new Date(p.created_at).getTime()) <= WEEK_MS
+  );
+  if (recentWeek.length > 0 && recentWeek.length % 5 === 0) {
+    await adjustCredits(currentUser.username, 10, "POSTS_5_WEEK", "5 Posts in 1 Week");
+  } else {
+    showToast("Published");
+  }
+
+  document.getElementById("post-caption").value = "";
+  document.getElementById("post-media-input").value = "";
+  document.getElementById("file-label").textContent = "Attach Image, Video (Reel), or Music (No Documents)";
+  document.getElementById("media-preview-box").classList.add("hidden");
+
+  navigateTo("home");
 });
 
-// ================= HOME FEED (COMBINED POSTS & WATCHABLE REELS) =================
 function renderFeed() {
-  const feed = document.getElementById('feed-container');
-  feed.innerHTML = '';
+  const feed = document.getElementById("feed-container");
+  feed.innerHTML = "";
 
   if (db.posts.length === 0) {
     feed.innerHTML = `
       <div class="glass-card" style="text-align:center; padding:32px 18px;">
         <i class="fa-solid fa-clapperboard" style="font-size:1.8rem; color:var(--accent-pink); margin-bottom:10px;"></i>
         <h3>No Posts or Reels Yet</h3>
-        <p class="muted-text" style="margin-top:6px;">Tap <strong>Post</strong> below to share the first photo, reel, or update.</p>
+        <p class="muted-text" style="margin-top:6px;">Tap Post below to share a photo, reel, or update.</p>
       </div>
     `;
     return;
   }
 
   db.posts.forEach(post => {
-    const authorObj = db.users.find(u => u.username === post.author) || { username: post.author, avatar: '' };
-    const isLiked = post.likes.includes(currentUser.username);
-    const isReel = post.mediaType === 'video';
+    const authorObj = db.users.find(u => u.username === post.author_username) || { username: post.author_username, avatar: "" };
+    const likesForPost = db.postLikes.filter(l => l.post_id === post.id);
+    const commentsForPost = db.postComments.filter(c => c.post_id === post.id);
+    const isLiked = likesForPost.some(l => l.username === currentUser.username);
+    const isReel = post.media_type === "video";
 
-    let mediaHTML = '';
-    if (post.mediaType === 'image') {
-      mediaHTML = `<div class="post-media"><img src="${post.mediaData}" alt="Post"></div>`;
-    } else if (post.mediaType === 'video') {
-      mediaHTML = `<div class="post-media"><video class="reel-player" src="${post.mediaData}" controls playsinline loop></video></div>`;
-    } else if (post.mediaType === 'audio') {
-      mediaHTML = `<div class="post-media"><audio src="${post.mediaData}" controls></audio></div>`;
+    let mediaHTML = "";
+    if (post.media_type === "image") {
+      mediaHTML = `<div class="post-media"><img src="${post.media_data}" alt="Post"></div>`;
+    } else if (post.media_type === "video") {
+      mediaHTML = `<div class="post-media"><video class="reel-player" src="${post.media_data}" controls playsinline loop></video></div>`;
+    } else if (post.media_type === "audio") {
+      mediaHTML = `<div class="post-media"><audio src="${post.media_data}" controls></audio></div>`;
     }
 
-    const commentsHTML = post.comments.map(c => `
-      <div class="comment-item"><strong>@${escapeHTML(c.user)}</strong> ${escapeHTML(c.text)}</div>
-    `).join('');
+    const commentsHTML = commentsForPost.map(c => `
+      <div class="comment-item"><strong>@${escapeHTML(c.author_username)}</strong> ${escapeHTML(c.comment_text)}</div>
+    `).join("");
 
-    const card = document.createElement('article');
-    card.className = 'post-card';
+    const card = document.createElement("article");
+    card.className = "post-card";
     card.innerHTML = `
       <div class="post-header">
-        <div class="post-user" onclick="openUserProfile('${post.author}')">
+        <div class="post-user" onclick="openUserProfile('${escapeHTML(post.author_username)}')">
           <div class="post-avatar">${renderAvatarInner(authorObj)}</div>
           <div class="post-meta">
-            <strong>@${escapeHTML(post.author)}</strong>
-            <span>${timeAgo(post.createdAt)}</span>
+            <strong>@${escapeHTML(post.author_username)}</strong>
+            <span>${timeAgo(new Date(post.created_at).getTime())}</span>
           </div>
         </div>
-        ${isReel ? `<span class="reel-tag"><i class="fa-solid fa-clapperboard"></i> REEL</span>` : ''}
+        ${isReel ? `<span class="reel-tag"><i class="fa-solid fa-clapperboard"></i> REEL</span>` : ""}
       </div>
-      ${post.caption ? `<p class="post-caption">${escapeHTML(post.caption)}</p>` : ''}
+      ${post.caption ? `<p class="post-caption">${escapeHTML(post.caption)}</p>` : ""}
       ${mediaHTML}
       <div class="post-actions">
-        <button type="button" class="action-btn ${isLiked ? 'liked' : ''}" onclick="togglePostLike('${post.id}')">
-          <i class="fa-${isLiked ? 'solid' : 'regular'} fa-heart"></i> ${post.likes.length}
+        <button type="button" class="action-btn ${isLiked ? "liked" : ""}" onclick="togglePostLike('${post.id}')">
+          <i class="fa-${isLiked ? "solid" : "regular"} fa-heart"></i> ${likesForPost.length}
         </button>
         <span class="action-btn">
-          <i class="fa-regular fa-comment"></i> ${post.comments.length}
+          <i class="fa-regular fa-comment"></i> ${commentsForPost.length}
         </span>
       </div>
       <div class="post-comments">
@@ -2432,214 +2561,263 @@ function renderFeed() {
   });
 }
 
-// Strict Rule: Like = +1 credit on someone else's post, Unlike = -1 credit, re-like = +1 credit
-function togglePostLike(postId) {
+async function togglePostLike(postId) {
   const post = db.posts.find(p => p.id === postId);
   if (!post) return;
 
-  const idx = post.likes.indexOf(currentUser.username);
-  if (idx === -1) {
-    post.likes.push(currentUser.username);
-    saveDB(db);
-    if (post.author !== currentUser.username) {
-      adjustCredits(currentUser.username, 1, 'Liked Post');
+  const existingIdx = db.postLikes.findIndex(l => l.post_id === postId && l.username === currentUser.username);
+  const isOwnPost = post.author_username === currentUser.username;
+
+  if (existingIdx === -1) {
+    const row = { post_id: postId, username: currentUser.username };
+    db.postLikes.push(row);
+    saveLocalDB();
+    if (supabaseClient) {
+      await supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).upsert(row);
+    }
+    if (!isOwnPost) {
+      await adjustCredits(currentUser.username, 1, "LIKE_POST", "Liked Post");
     }
   } else {
-    post.likes.splice(idx, 1);
-    saveDB(db);
-    if (post.author !== currentUser.username) {
-      adjustCredits(currentUser.username, -1, 'Unliked Post');
+    db.postLikes.splice(existingIdx, 1);
+    saveLocalDB();
+    if (supabaseClient) {
+      await supabaseClient
+        .from(NGL_CONFIG.POST_LIKES_TABLE)
+        .delete()
+        .eq("post_id", postId)
+        .eq("username", currentUser.username);
+    }
+    if (!isOwnPost) {
+      await adjustCredits(currentUser.username, -1, "UNLIKE_POST", "Unliked Post");
     }
   }
+
   renderFeed();
 }
 
-function submitComment(e, postId) {
+async function submitComment(e, postId) {
   e.preventDefault();
-  const input = e.target.querySelector('input');
+  const input = e.target.querySelector("input");
   const text = input.value.trim();
   if (!text) return;
 
   const post = db.posts.find(p => p.id === postId);
   if (!post) return;
 
-  post.comments.push({ user: currentUser.username, text });
-  saveDB(db);
+  const commentRow = {
+    id: crypto.randomUUID ? crypto.randomUUID() : ("cmt_" + Date.now()),
+    post_id: postId,
+    author_username: currentUser.username,
+    comment_text: text,
+    created_at: new Date().toISOString()
+  };
 
-  if (post.author !== currentUser.username) {
-    adjustCredits(currentUser.username, 2, 'Commented on Post');
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).insert(commentRow).select().single();
+    if (!error && data) Object.assign(commentRow, data);
   }
+
+  db.postComments.push(commentRow);
+  saveLocalDB();
+
+  if (post.author_username !== currentUser.username) {
+    await adjustCredits(currentUser.username, 2, "COMMENT_POST", "Commented on Post");
+  }
+
   renderFeed();
 }
 
-// ================= SEARCH & FOLLOW =================
-document.getElementById('search-btn').addEventListener('click', () => {
-  renderSearchUsers(document.getElementById('search-input').value.trim().toLowerCase());
+document.getElementById("search-btn").addEventListener("click", () => {
+  renderSearchUsers(document.getElementById("search-input").value.trim().toLowerCase());
 });
 
-document.getElementById('search-input').addEventListener('input', (e) => {
+document.getElementById("search-input").addEventListener("input", (e) => {
   renderSearchUsers(e.target.value.trim().toLowerCase());
 });
 
 function renderSearchUsers(query) {
-  const container = document.getElementById('searchedUser-Section');
-  container.innerHTML = '';
+  const container = document.getElementById("searchedUser-Section");
+  container.innerHTML = "";
 
+  const myFollowing = getFollowing(currentUser.username);
   const matches = db.users.filter(u =>
     u.username !== currentUser.username && u.username.includes(query)
   );
 
   if (matches.length === 0) {
-    container.innerHTML = `<p class="muted-text" style="text-align:center;">No other users found yet.</p>`;
+    container.innerHTML = `<p class="muted-text" style="text-align:center;">No other users found.</p>`;
     return;
   }
 
   matches.forEach(u => {
-    const isFollowing = currentUser.following.includes(u.username);
-    const row = document.createElement('div');
-    row.className = 'user-row-card';
+    const isFollowing = myFollowing.includes(u.username);
+    const followerCount = getFollowers(u.username).length;
+    const row = document.createElement("div");
+    row.className = "user-row-card";
     row.innerHTML = `
-      <div class="post-user" onclick="openUserProfile('${u.username}')">
+      <div class="post-user" onclick="openUserProfile('${escapeHTML(u.username)}')">
         <div class="post-avatar">${renderAvatarInner(u)}</div>
         <div class="post-meta">
           <strong>@${escapeHTML(u.username)}</strong>
-          <span>${u.followers.length} followers</span>
+          <span>${followerCount} followers</span>
         </div>
       </div>
-      <button type="button" class="${isFollowing ? 'btn-ghost' : 'btn-primary-sm'}" onclick="toggleFollow('${u.username}')">
-        ${isFollowing ? 'Unfollow' : 'Follow'}
+      <button type="button" class="${isFollowing ? "btn-ghost" : "btn-primary-sm"}" onclick="toggleFollow('${escapeHTML(u.username)}')">
+        ${isFollowing ? "Unfollow" : "Follow"}
       </button>
     `;
     container.appendChild(row);
   });
 }
 
-function toggleFollow(targetUsername) {
+async function toggleFollow(targetUsername) {
   if (targetUsername === currentUser.username) return;
-  const me = db.users.find(u => u.username === currentUser.username);
-  const target = db.users.find(u => u.username === targetUsername);
-  if (!me || !target) return;
 
-  const idx = me.following.indexOf(targetUsername);
+  const idx = db.follows.findIndex(
+    f => f.follower_username === currentUser.username && f.following_username === targetUsername
+  );
+
   if (idx === -1) {
-    me.following.push(targetUsername);
-    target.followers.push(me.username);
-    showToast(`Following @${targetUsername}. Stories unlocked!`);
+    const row = { follower_username: currentUser.username, following_username: targetUsername };
+    db.follows.push(row);
+    saveLocalDB();
+    if (supabaseClient) {
+      await supabaseClient.from(NGL_CONFIG.FOLLOWS_TABLE).upsert(row);
+    }
+    showToast(`Following @${targetUsername}`);
   } else {
-    me.following.splice(idx, 1);
-    target.followers = target.followers.filter(f => f !== me.username);
-    showToast(`Unfollowed @${targetUsername}.`);
+    db.follows.splice(idx, 1);
+    saveLocalDB();
+    if (supabaseClient) {
+      await supabaseClient
+        .from(NGL_CONFIG.FOLLOWS_TABLE)
+        .delete()
+        .eq("follower_username", currentUser.username)
+        .eq("following_username", targetUsername);
+    }
+    showToast(`Unfollowed @${targetUsername}`);
   }
 
-  currentUser = me;
-  saveDB(db);
-  renderSearchUsers(document.getElementById('search-input').value.trim().toLowerCase());
+  renderSearchUsers(document.getElementById("search-input").value.trim().toLowerCase());
   renderStories();
-  if (viewedProfileUsername === targetUsername) openUserProfile(targetUsername);
+  if (viewedProfileUsername === targetUsername) {
+    renderProfilePage(targetUsername);
+  }
 }
 
-// ================= INBOX AUTOCOMPLETE DROPDOWN & CONFESSIONS =================
-const confessionInput = document.getElementById('confession-target-user');
-const confessionDropdown = document.getElementById('confession-user-dropdown');
+const confessionInput = document.getElementById("confession-target-user");
+const confessionDropdown = document.getElementById("confession-user-dropdown");
 
 function updateConfessionDropdown() {
   if (!currentUser) return;
-  const q = confessionInput.value.trim().toLowerCase().replace(/^@/, '');
+  const q = confessionInput.value.trim().toLowerCase().replace(/^@/, "");
   const candidates = db.users.filter(u =>
     u.username !== currentUser.username && (!q || u.username.includes(q))
   );
 
-  confessionDropdown.innerHTML = '';
+  confessionDropdown.innerHTML = "";
   if (candidates.length === 0) {
     confessionDropdown.innerHTML = `<div class="dropdown-user-item"><span>No matching user found</span></div>`;
-    confessionDropdown.classList.remove('hidden');
+    confessionDropdown.classList.remove("hidden");
     return;
   }
 
   candidates.forEach(u => {
-    const item = document.createElement('div');
-    item.className = 'dropdown-user-item';
+    const item = document.createElement("div");
+    item.className = "dropdown-user-item";
     item.innerHTML = `<strong>@${escapeHTML(u.username)}</strong><span>Select</span>`;
     item.onclick = () => {
       confessionInput.value = u.username;
-      confessionDropdown.classList.add('hidden');
+      confessionDropdown.classList.add("hidden");
     };
     confessionDropdown.appendChild(item);
   });
 
-  confessionDropdown.classList.remove('hidden');
+  confessionDropdown.classList.remove("hidden");
 }
 
-confessionInput.addEventListener('focus', updateConfessionDropdown);
-confessionInput.addEventListener('input', updateConfessionDropdown);
+confessionInput.addEventListener("focus", updateConfessionDropdown);
+confessionInput.addEventListener("input", updateConfessionDropdown);
 
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.autocomplete-wrapper')) {
-    confessionDropdown.classList.add('hidden');
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".autocomplete-wrapper")) {
+    confessionDropdown.classList.add("hidden");
   }
 });
 
-document.getElementById('send-confession-btn').addEventListener('click', () => {
-  const targetUsername = confessionInput.value.trim().toLowerCase().replace(/^@/, '');
-  const message = document.getElementById('confession-message').value.trim();
+document.getElementById("send-confession-btn").addEventListener("click", async () => {
+  const targetUsername = confessionInput.value.trim().toLowerCase().replace(/^@/, "");
+  const message = document.getElementById("confession-message").value.trim();
 
   if (!targetUsername || !message) {
-    showToast('Pick a recipient username from the list and write a confession.');
+    showToast("Select a username and write a confession.");
     return;
   }
 
   const recipient = db.users.find(u => u.username === targetUsername);
   if (!recipient) {
-    showToast(`Please select a valid user (@${targetUsername} not found).`);
+    showToast(`User @${targetUsername} not found.`);
     return;
   }
 
   if (targetUsername === currentUser.username) {
-    showToast('You cannot send an anonymous confession to yourself.');
+    showToast("Cannot send a confession to yourself.");
     return;
   }
 
-  db.confessions.unshift({
-    id: 'conf_' + Date.now(),
-    sender: currentUser.username,
-    recipient: targetUsername,
+  const confRow = {
+    id: crypto.randomUUID ? crypto.randomUUID() : ("conf_" + Date.now()),
+    sender_username: currentUser.username,
+    recipient_username: targetUsername,
     message,
     revealed: false,
-    createdAt: Date.now()
-  });
+    created_at: new Date().toISOString()
+  };
 
-  saveDB(db);
-  confessionInput.value = '';
-  document.getElementById('confession-message').value = '';
-  confessionDropdown.classList.add('hidden');
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient.from(NGL_CONFIG.CONFESSIONS_TABLE).insert(confRow).select().single();
+    if (error) {
+      showToast("Confession error: " + error.message);
+      return;
+    }
+    if (data) Object.assign(confRow, data);
+  }
 
-  showToast(`Sent anonymously to @${targetUsername}!`);
+  db.confessions.unshift(confRow);
+  saveLocalDB();
+
+  confessionInput.value = "";
+  document.getElementById("confession-message").value = "";
+  confessionDropdown.classList.add("hidden");
+
+  showToast(`Sent anonymously to @${targetUsername}`);
 });
 
 function renderPrivateInbox() {
-  const listEl = document.getElementById('private-inbox-list');
-  listEl.innerHTML = '';
+  const listEl = document.getElementById("private-inbox-list");
+  listEl.innerHTML = "";
 
-  const myConfessions = db.confessions.filter(c => c.recipient === currentUser.username);
+  const myConfessions = db.confessions.filter(c => c.recipient_username === currentUser.username);
 
   if (myConfessions.length === 0) {
-    listEl.innerHTML = `<div class="glass-card" style="text-align:center;"><p class="muted-text">No anonymous confessions in your private inbox yet.</p></div>`;
+    listEl.innerHTML = `<div class="glass-card" style="text-align:center;"><p class="muted-text">No anonymous confessions in your inbox yet.</p></div>`;
     return;
   }
 
   myConfessions.forEach(conf => {
-    const card = document.createElement('div');
-    card.className = 'confession-inbox-card';
+    const card = document.createElement("div");
+    card.className = "confession-inbox-card";
     card.innerHTML = `
       <div class="confession-inbox-banner">
         <span><i class="fa-solid fa-user-secret"></i> Anonymous Confession</span>
-        <span>${timeAgo(conf.createdAt)}</span>
+        <span>${timeAgo(new Date(conf.created_at).getTime())}</span>
       </div>
       <div class="confession-inbox-body">
         <p class="confession-quote">"${escapeHTML(conf.message)}"</p>
         ${
           conf.revealed
-            ? `<div class="revealed-badge"><i class="fa-solid fa-unlock"></i> Sent by: <strong>@${escapeHTML(conf.sender)}</strong></div>`
+            ? `<div class="revealed-badge"><i class="fa-solid fa-unlock"></i> Sent by: <strong>@${escapeHTML(conf.sender_username)}</strong></div>`
             : `<button type="button" class="btn-gradient full-width" onclick="revealConfessionSender('${conf.id}')">
                  <i class="fa-solid fa-eye"></i> Reveal Sender (15 Credits)
                </button>`
@@ -2650,35 +2828,37 @@ function renderPrivateInbox() {
   });
 }
 
-function revealConfessionSender(confId) {
-  const conf = db.confessions.find(c => c.id === confId && c.recipient === currentUser.username);
+async function revealConfessionSender(confId) {
+  const conf = db.confessions.find(c => c.id === confId && c.recipient_username === currentUser.username);
   if (!conf || conf.revealed) return;
 
   const me = db.users.find(u => u.username === currentUser.username);
-  if (me.credits < 15) {
-    showToast(`Need 15 credits to reveal (you have ${me.credits}).`);
+  if ((me.credits || 0) < 15) {
+    showToast(`Need 15 credits to reveal (you have ${me.credits || 0}).`);
     return;
   }
 
-  me.credits -= 15;
+  await adjustCredits(currentUser.username, -15, "REVEAL_CONFESSION", "Revealed Sender");
   conf.revealed = true;
-  currentUser = me;
-  saveDB(db);
-  updateHeaderAndWallet();
+  saveLocalDB();
+
+  if (supabaseClient) {
+    await supabaseClient.from(NGL_CONFIG.CONFESSIONS_TABLE).update({ revealed: true }).eq("id", confId);
+  }
+
   renderPrivateInbox();
-  showToast(`Sender revealed: @${conf.sender} (-15 Credits)`);
+  showToast(`Sender revealed: @${conf.sender_username}`);
 }
 
-// ================= PROFILE & AVATAR =================
 function viewMyProfile(shouldNavigate = true) {
   viewedProfileUsername = currentUser.username;
-  if (shouldNavigate) navigateTo('account');
+  if (shouldNavigate) navigateTo("account");
   renderProfilePage(currentUser.username);
 }
 
 function openUserProfile(username) {
   viewedProfileUsername = username;
-  navigateTo('account');
+  navigateTo("account");
   renderProfilePage(username);
 }
 
@@ -2687,45 +2867,45 @@ function renderProfilePage(username) {
   if (!userObj) return;
 
   const isMe = username === currentUser.username;
-  document.getElementById('profile-header-title').textContent = isMe ? 'My Profile' : `@${username}`;
-  document.getElementById('profile-back-btn').classList.toggle('hidden', isMe);
-  document.getElementById('open-settings-btn').classList.toggle('hidden', !isMe);
-  document.getElementById('change-avatar-label').classList.toggle('hidden', !isMe);
+  document.getElementById("profile-header-title").textContent = isMe ? "My Profile" : `@${username}`;
+  document.getElementById("profile-back-btn").classList.toggle("hidden", isMe);
+  document.getElementById("open-settings-btn").classList.toggle("hidden", !isMe);
+  document.getElementById("change-avatar-label").classList.toggle("hidden", !isMe);
 
-  const followBtn = document.getElementById('profile-follow-btn');
+  const followBtn = document.getElementById("profile-follow-btn");
   if (isMe) {
-    followBtn.classList.add('hidden');
+    followBtn.classList.add("hidden");
   } else {
-    followBtn.classList.remove('hidden');
-    const isFollowing = currentUser.following.includes(username);
-    followBtn.textContent = isFollowing ? 'Unfollow' : 'Follow';
+    followBtn.classList.remove("hidden");
+    const isFollowing = getFollowing(currentUser.username).includes(username);
+    followBtn.textContent = isFollowing ? "Unfollow" : "Follow";
     followBtn.onclick = () => toggleFollow(username);
   }
 
-  document.getElementById('profile-avatar-display').innerHTML = renderAvatarInner(userObj);
-  document.getElementById('profile-username-display').textContent = `@${userObj.username}`;
+  document.getElementById("profile-avatar-display").innerHTML = renderAvatarInner(userObj);
+  document.getElementById("profile-username-display").textContent = `@${userObj.username}`;
 
-  const userPosts = db.posts.filter(p => p.author === username);
-  document.getElementById('profile-posts-count').textContent = userPosts.length;
-  document.getElementById('profile-followers-count').textContent = userObj.followers.length;
-  document.getElementById('profile-following-count').textContent = userObj.following.length;
+  const userPosts = db.posts.filter(p => p.author_username === username);
+  document.getElementById("profile-posts-count").textContent = userPosts.length;
+  document.getElementById("profile-followers-count").textContent = getFollowers(username).length;
+  document.getElementById("profile-following-count").textContent = getFollowing(username).length;
 
   renderProfileGrid(userPosts);
 }
 
 function switchProfileTab(tab) {
   currentProfileTab = tab;
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  const userPosts = db.posts.filter(p => p.author === viewedProfileUsername);
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  const userPosts = db.posts.filter(p => p.author_username === viewedProfileUsername);
   renderProfileGrid(userPosts);
 }
 
 function renderProfileGrid(posts) {
-  const grid = document.getElementById('profile-content-grid');
-  grid.innerHTML = '';
+  const grid = document.getElementById("profile-content-grid");
+  grid.innerHTML = "";
 
-  const filtered = currentProfileTab === 'reels'
-    ? posts.filter(p => p.mediaType === 'video')
+  const filtered = currentProfileTab === "reels"
+    ? posts.filter(p => p.media_type === "video")
     : posts;
 
   if (filtered.length === 0) {
@@ -2734,45 +2914,51 @@ function renderProfileGrid(posts) {
   }
 
   filtered.forEach(p => {
-    const tile = document.createElement('div');
-    tile.className = 'grid-tile';
-    let thumb = '';
-    if (p.mediaType === 'image') thumb = `<img src="${p.mediaData}">`;
-    else if (p.mediaType === 'video') thumb = `<video src="${p.mediaData}" controls playsinline></video>`;
-    else if (p.mediaType === 'audio') thumb = `<div style="padding:16px; text-align:center;"><i class="fa-solid fa-music fa-2x"></i></div>`;
+    const likeCount = db.postLikes.filter(l => l.post_id === p.id).length;
+    const tile = document.createElement("div");
+    tile.className = "grid-tile";
+    let thumb = "";
+    if (p.media_type === "image") thumb = `<img src="${p.media_data}">`;
+    else if (p.media_type === "video") thumb = `<video src="${p.media_data}" controls playsinline></video>`;
+    else if (p.media_type === "audio") thumb = `<div style="padding:16px; text-align:center;"><i class="fa-solid fa-music fa-2x"></i></div>`;
 
     tile.innerHTML = `
       ${thumb}
-      <p style="font-size:0.8rem;">${escapeHTML(p.caption || 'Media')}</p>
-      <span class="muted-text" style="font-size:0.72rem;"><i class="fa-solid fa-heart"></i> ${p.likes.length}</span>
+      <p style="font-size:0.8rem;">${escapeHTML(p.caption || "Media")}</p>
+      <span class="muted-text" style="font-size:0.72rem;"><i class="fa-solid fa-heart"></i> ${likeCount}</span>
     `;
     grid.appendChild(tile);
   });
 }
 
-document.getElementById('avatar-upload-input').addEventListener('change', async (e) => {
+document.getElementById("avatar-upload-input").addEventListener("change", async (e) => {
   const file = e.target.files[0];
-  if (!file || !file.type.startsWith('image/')) return;
+  if (!file || !file.type.startsWith("image/")) return;
   const dataUrl = await readFileAsDataURL(file);
+
   const me = db.users.find(u => u.username === currentUser.username);
-  me.avatar = dataUrl;
-  currentUser = me;
-  saveDB(db);
-  renderProfilePage(me.username);
+  if (me) me.avatar = dataUrl;
+  currentUser.avatar = dataUrl;
+  saveLocalDB();
+
+  if (supabaseClient) {
+    await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update({ avatar: dataUrl }).eq("username", currentUser.username);
+  }
+
+  renderProfilePage(currentUser.username);
   updateHeaderAndWallet();
-  showToast('Profile picture updated!');
+  showToast("Profile picture updated");
 });
 
 function openSubPopup() {
-  document.getElementById('sub-popup-modal').classList.remove('hidden');
+  document.getElementById("sub-popup-modal").classList.remove("hidden");
 }
 
-// ================= HELPERS =================
 function renderAvatarInner(userObj) {
   if (userObj && userObj.avatar) {
     return `<img src="${userObj.avatar}" alt="${escapeHTML(userObj.username)}">`;
   }
-  return (userObj && userObj.username) ? userObj.username.charAt(0).toUpperCase() : '?';
+  return (userObj && userObj.username) ? userObj.username.charAt(0).toUpperCase() : "?";
 }
 
 function readFileAsDataURL(file) {
@@ -2785,14 +2971,14 @@ function readFileAsDataURL(file) {
 }
 
 function escapeHTML(str) {
-  return String(str).replace(/[&<>"']/g, m => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  return String(str || "").replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[m]));
 }
 
 function timeAgo(ts) {
   const sec = Math.floor((Date.now() - ts) / 1000);
-  if (sec < 60) return 'Just now';
+  if (sec < 60) return "Just now";
   const min = Math.floor(sec / 60);
   if (min < 60) return `${min}m ago`;
   const hr = Math.floor(min / 60);
@@ -2800,10 +2986,14 @@ function timeAgo(ts) {
   return `${Math.floor(hr / 24)}d ago`;
 }
 
-// Boot
-initPWA();
-initAuthUI();
-pullSnapshotFromSupabase();
+(async function boot() {
+  initPWA();
+  loadLocalDB();
+  await syncFromSupabase();
+  initAuthUI();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(syncFromSupabase, NGL_CONFIG.POLL_INTERVAL_MS);
+})();
     
   </script>
 </body>
