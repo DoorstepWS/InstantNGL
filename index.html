@@ -1322,6 +1322,26 @@ body {
 }
   
 
+.msg-pill { position:relative; }
+.msg-badge { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#ff2a85; color:#fff; font-size:.7rem; font-weight:800; display:flex; align-items:center; justify-content:center; }
+.msg-badge.hidden { display:none; }
+.chat-input { width:100%; background:var(--surface-elevated); color:inherit; border:1px solid var(--border); border-radius:999px; padding:12px 16px; font:inherit; margin:6px 0 12px; }
+.chat-row { display:flex; align-items:center; gap:12px; padding:10px 6px; border-radius:14px; cursor:pointer; }
+.chat-row:active { background:rgba(255,255,255,.06); }
+.chat-row .profile-avatar { width:46px; height:46px; flex:none; }
+.chat-meta { flex:1; min-width:0; }
+.chat-meta strong { display:block; }
+.chat-meta span { display:block; color:var(--text-muted); font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat-meta.unread span { color:#fff; font-weight:700; }
+.chat-dot { width:10px; height:10px; border-radius:50%; background:#ff2a85; }
+#chat-thread { display:flex; flex-direction:column; gap:6px; overflow-y:auto; max-height:calc(100vh - 250px); padding:8px 2px; }
+.bubble { max-width:78%; padding:9px 13px; border-radius:18px; word-wrap:break-word; font-size:.95rem; }
+.bubble.me { align-self:flex-end; background:var(--ngl-gradient); color:#fff; border-bottom-right-radius:5px; }
+.bubble.them { align-self:flex-start; background:var(--surface-elevated); border-bottom-left-radius:5px; }
+.bubble.pending { opacity:.6; }
+.chat-compose { display:flex; gap:8px; margin-top:10px; }
+.chat-compose .chat-input { margin:0; flex:1; }
+.chat-note { text-align:center; color:var(--text-muted); padding:14px; }
 .post-menu { position:relative; margin-left:auto; }
 .menu-btn { background:none; border:none; color:var(--text-muted); font-size:1.1rem; padding:8px 12px; cursor:pointer; }
 .menu-list { position:absolute; right:0; top:100%; z-index:30; min-width:150px; background:var(--surface-elevated); border:1px solid var(--border); border-radius:14px; padding:6px; box-shadow:0 12px 30px rgba(0,0,0,.5); }
@@ -1396,6 +1416,9 @@ body {
       <div class="header-actions">
         <button type="button" id="install-app-btn" class="pill-badge install-pill hidden" title="Install App">
           <i class="fa-solid fa-download"></i> Install
+        </button>
+        <button type="button" class="pill-badge msg-pill" aria-label="Messages" onclick="navigateTo('messages')">
+          <i class="fa-solid fa-comment-dots"></i><span id="msg-badge" class="msg-badge hidden">0</span>
         </button>
         <button type="button" class="pill-badge credit-pill" onclick="navigateTo('credits')">
           <i class="fa-solid fa-coins"></i> <span id="header-credit-count">0</span>
@@ -1647,6 +1670,26 @@ body {
       </section>
 
       <!-- 10. CREDITS & EARNING RULES -->
+      <section id="messages" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="chatBack()"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2 id="chat-title">Messages</h2>
+          <div style="width:36px"></div>
+        </div>
+        <div id="chat-list-view">
+          <input type="text" id="chat-search" class="chat-input" placeholder="Search people you follow…" autocomplete="off" autocapitalize="none" oninput="renderChatList()">
+          <div id="chat-list"></div>
+        </div>
+        <div id="chat-thread-view" class="hidden">
+          <div id="chat-thread"></div>
+          <form id="chat-form" class="chat-compose" onsubmit="sendChat(event)">
+            <input type="text" id="chat-text" class="chat-input" placeholder="Message…" autocomplete="off">
+            <button type="submit" class="btn-primary-sm">Send</button>
+          </form>
+          <div id="chat-locked" class="chat-note hidden"></div>
+        </div>
+      </section>
+
       <section id="credits" class="page">
         <div class="account-topbar">
           <button type="button" class="icon-btn" onclick="navigateTo('settings')"><i class="fa-solid fa-arrow-left"></i></button>
@@ -2082,6 +2125,7 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
   }
 
   const pwHash = await hashPassword(rawUser, password);
+  localStorage.setItem("ngl_pw_" + rawUser, password);
   let newUser = {
     username: rawUser,
     avatar: "",
@@ -2160,6 +2204,7 @@ document.getElementById("signin-form").addEventListener("submit", async (e) => {
 
   const user = await verifyLogin(uname, pass);
   if (!user) return;
+  localStorage.setItem("ngl_pw_" + user.username, pass);
 
   const deviceAccounts = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
   if (!deviceAccounts.includes(user.username)) {
@@ -2177,12 +2222,14 @@ function loginSuccess(user) {
   document.getElementById("app-shell").classList.remove("hidden");
   refreshAllUI();
   navigateTo("home");
+  startChat();
 }
 
 function logoutUser() {
   currentUser = null;
   localStorage.removeItem(NGL_CONFIG.ACTIVE_USER_KEY);
   passwordVisible = false;
+  chatMsgs = []; activeChat = null;
   initAuthUI();
 }
 
@@ -2206,11 +2253,150 @@ async function navigateTo(pageId) {
     renderFeed();
   } else if (pageId === "search") {
     renderSearchUsers(document.getElementById("search-input").value.trim().toLowerCase());
+  } else if (pageId === "messages") {
+    activeChat = null;
+    showChatView();
+    await loadMessages();
+    renderChatList();
   } else if (pageId === "notificationConfession") {
     renderPrivateInbox();
   } else if (pageId === "account") {
     renderProfilePage(viewedProfileUsername || currentUser.username);
   }
+}
+
+let chatMsgs = [], activeChat = null, chatChannel = null, chatTimer = null;
+const chatOnPage = () => document.getElementById("messages").classList.contains("active");
+
+async function loadMessages() {
+  if (!supabaseClient || !currentUser) return;
+  const me = currentUser.username;
+  const { data, error } = await supabaseClient.from("messages").select("*")
+    .or(`sender_username.eq.${me},recipient_username.eq.${me}`)
+    .order("created_at", { ascending: false }).limit(500);
+  if (error) { console.warn("Messages:", error.message); return; }
+  chatMsgs = data.reverse().concat(chatMsgs.filter(m => m._pending));
+  updateMsgBadge();
+  if (chatOnPage()) { activeChat ? renderThread() : renderChatList(); }
+}
+
+function updateMsgBadge() {
+  const n = currentUser ? chatMsgs.filter(m => m.recipient_username === currentUser.username && !m.read).length : 0;
+  const b = document.getElementById("msg-badge");
+  b.textContent = n > 99 ? "99+" : n;
+  b.classList.toggle("hidden", n === 0);
+}
+
+function startChat() {
+  loadMessages();
+  if (supabaseClient && !chatChannel) {
+    chatChannel = supabaseClient.channel("ngl-messages")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, payload => {
+        const m = payload.new;
+        if (!currentUser || m.recipient_username !== currentUser.username || chatMsgs.some(x => x.id === m.id)) return;
+        chatMsgs.push(m);
+        if (chatOnPage() && activeChat === m.sender_username) markThreadRead();
+        updateMsgBadge();
+        if (chatOnPage()) { activeChat ? renderThread() : renderChatList(); }
+      }).subscribe();
+  }
+  clearInterval(chatTimer);
+  chatTimer = setInterval(() => { if (!document.hidden && currentUser) loadMessages(); }, 15000);
+}
+
+function showChatView() {
+  document.getElementById("chat-list-view").classList.toggle("hidden", !!activeChat);
+  document.getElementById("chat-thread-view").classList.toggle("hidden", !activeChat);
+  document.getElementById("chat-title").textContent = activeChat ? "@" + activeChat : "Messages";
+}
+
+function chatBack() {
+  if (activeChat) { activeChat = null; showChatView(); renderChatList(); }
+  else navigateTo("home");
+}
+
+function renderChatList() {
+  const me = currentUser.username;
+  const q = document.getElementById("chat-search").value.trim().toLowerCase().replace(/^@/, "");
+  const convo = {};
+  chatMsgs.forEach(m => {
+    const other = m.sender_username === me ? m.recipient_username : m.sender_username;
+    const c = convo[other] || (convo[other] = { last: m, unread: 0 });
+    if (new Date(m.created_at) >= new Date(c.last.created_at)) c.last = m;
+    if (m.recipient_username === me && !m.read) c.unread++;
+  });
+  const names = [...new Set([...getFollowing(me), ...Object.keys(convo)])].filter(n => n !== me && n.includes(q));
+  const t = n => convo[n] ? +new Date(convo[n].last.created_at) : 0;
+  names.sort((a, b) => t(b) - t(a));
+  const box = document.getElementById("chat-list");
+  if (!names.length) {
+    box.innerHTML = `<p class="chat-note">${q ? "No one you follow matches that name." : "Follow people to start chatting with them."}</p>`;
+    return;
+  }
+  box.innerHTML = names.map(n => {
+    const u = db.users.find(x => x.username === n) || { username: n };
+    const c = convo[n];
+    const preview = c ? (c.last.sender_username === me ? "You: " : "") + c.last.body : "Tap to say hi";
+    return `<div class="chat-row" onclick="openChat('${n}')">
+      <div class="profile-avatar">${renderAvatarInner(u)}</div>
+      <div class="chat-meta ${c && c.unread ? "unread" : ""}"><strong>@${escapeHTML(n)}</strong><span>${escapeHTML(preview)}</span></div>
+      ${c && c.unread ? '<span class="chat-dot"></span>' : ""}</div>`;
+  }).join("");
+}
+
+function openChat(name) {
+  activeChat = name;
+  showChatView();
+  markThreadRead();
+  renderThread();
+}
+
+function markThreadRead() {
+  const me = currentUser.username;
+  const unread = chatMsgs.filter(m => m.sender_username === activeChat && m.recipient_username === me && !m.read);
+  if (!unread.length) return;
+  unread.forEach(m => m.read = true);
+  updateMsgBadge();
+  if (supabaseClient) supabaseClient.from("messages").update({ read: true }).eq("sender_username", activeChat).eq("recipient_username", me).eq("read", false).then(() => {});
+}
+
+function renderThread() {
+  const me = currentUser.username;
+  const box = document.getElementById("chat-thread");
+  const msgs = chatMsgs.filter(m => (m.sender_username === me && m.recipient_username === activeChat) || (m.sender_username === activeChat && m.recipient_username === me));
+  box.innerHTML = msgs.length
+    ? msgs.map(m => `<div class="bubble ${m.sender_username === me ? "me" : "them"} ${m._pending ? "pending" : ""}">${escapeHTML(m.body)}${m._pending ? ' <span class="spin"></span>' : ""}</div>`).join("")
+    : '<p class="chat-note">No messages yet. Say hi!</p>';
+  box.scrollTop = box.scrollHeight;
+  const canSend = getFollowing(me).includes(activeChat);
+  document.getElementById("chat-form").classList.toggle("hidden", !canSend);
+  const lock = document.getElementById("chat-locked");
+  lock.classList.toggle("hidden", canSend);
+  lock.textContent = "Follow @" + activeChat + " to reply. You can only chat with people you follow.";
+}
+
+async function sendChat(e) {
+  e.preventDefault();
+  const input = document.getElementById("chat-text");
+  const body = input.value.trim();
+  const me = currentUser.username;
+  if (!body || !activeChat) return;
+  if (!getFollowing(me).includes(activeChat)) { showToast("You can only chat with people you follow."); return; }
+  if (!supabaseClient) { showToast("Chat needs an internet connection."); return; }
+  const row = { id: crypto.randomUUID ? crypto.randomUUID() : "msg_" + Date.now(), sender_username: me, recipient_username: activeChat, body, read: false, created_at: new Date().toISOString() };
+  chatMsgs.push(Object.assign({ _pending: true }, row));
+  input.value = "";
+  renderThread();
+  const { error } = await supabaseClient.from("messages").insert(row);
+  if (error) {
+    chatMsgs = chatMsgs.filter(m => m.id !== row.id);
+    renderThread();
+    showToast("Message failed: " + error.message);
+    return;
+  }
+  const m = chatMsgs.find(x => x.id === row.id);
+  if (m) delete m._pending;
+  renderThread();
 }
 
 function refreshAllUI() {
@@ -2234,13 +2420,15 @@ function updateHeaderAndWallet() {
   document.getElementById("settings-username-val").textContent = `@${currentUser.username}`;
   const passBox = document.getElementById("password-display-box");
   const toggleBtn = document.getElementById("toggle-password-btn");
-  passBox.textContent = "••••••••";
-  toggleBtn.textContent = "Protected";
-  toggleBtn.disabled = true;
+  const savedPw = localStorage.getItem("ngl_pw_" + currentUser.username);
+  passBox.textContent = !passwordVisible ? "••••••••" : (savedPw || "Not saved on this device. Sign in with your password once to enable.");
+  toggleBtn.textContent = passwordVisible ? "Hide Password" : "Show Password";
+  toggleBtn.disabled = false;
 }
 
 function toggleShowPassword() {
-  showToast("Passwords are stored securely and cannot be shown.");
+  passwordVisible = !passwordVisible;
+  updateHeaderAndWallet();
 }
 
 async function adjustCredits(username, delta, ruleCode, label) {
