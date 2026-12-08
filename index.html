@@ -1,0 +1,2810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0d0d12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Instant NGL</title>
+
+  <link rel="manifest" id="pwa-manifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Grand+Hotel&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Supabase JS v2 SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<style>
+  
+  :root {
+  --bg-dark: #0a0a0f;
+  --surface: #14141d;
+  --surface-elevated: #1e1e2b;
+  --border: rgba(255, 255, 255, 0.09);
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --ig-gradient: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+  --ngl-gradient: linear-gradient(135deg, #ff2a85 0%, #ff7a00 100%);
+  --accent-pink: #ff2a85;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: #050508;
+  color: var(--text-main);
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.brand-logo {
+  font-family: 'Grand Hotel', cursive;
+  font-size: 2rem;
+  background: var(--ig-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: 0.5px;
+  user-select: none;
+}
+
+.brand-logo.large {
+  font-size: 3.2rem;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.toast {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface-elevated);
+  border: 1px solid var(--accent-pink);
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  z-index: 9999;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  animation: slideDown 0.25s ease;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translate(-50%, -14px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ================= AUTH ================= */
+.auth-overlay {
+  width: 100%;
+  max-width: 460px;
+  min-height: 100vh;
+  background: var(--bg-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.auth-card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  padding: 32px 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.auth-subtitle {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin-bottom: 24px;
+}
+
+.picker-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.saved-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.google-style-account-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.google-style-account-card:hover {
+  border-color: var(--accent-pink);
+  transform: translateY(-2px);
+}
+
+.g-card-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--ngl-gradient);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  color: #fff;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.g-card-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.g-card-info {
+  flex: 1;
+  text-align: left;
+}
+
+.g-card-info strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.g-card-info span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.input-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0 14px;
+}
+
+.input-group i {
+  color: var(--text-muted);
+}
+
+.input-group input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  padding: 14px 0;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.auth-footer {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+/* ================= BUTTONS ================= */
+.btn-gradient {
+  background: var(--ngl-gradient);
+  color: #fff;
+  border: none;
+  padding: 13px 20px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.btn-primary-sm {
+  background: var(--ngl-gradient);
+  color: #fff;
+  border: none;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.btn-dark-pill {
+  background: #0d0d12;
+  color: #fff;
+  border: none;
+  padding: 14px 20px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 11px 16px;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--accent-pink);
+  font-weight: 700;
+  cursor: pointer;
+  margin-left: 4px;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.full-width {
+  width: 100%;
+}
+
+/* ================= APP SHELL ================= */
+.app-shell {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  background: var(--bg-dark);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(10, 10, 15, 0.88);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pill-badge {
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-main);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.credit-pill i {
+  color: #fbbf24;
+}
+
+.install-pill {
+  border-color: var(--accent-pink);
+  color: #ff85b8;
+}
+
+.app-content {
+  flex: 1;
+  padding-bottom: 84px;
+}
+
+.page {
+  display: none;
+  padding: 16px;
+  animation: fadeIn 0.2s ease;
+}
+
+.page.active {
+  display: block;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ================= STORIES ================= */
+.story-section {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+  scrollbar-width: none;
+}
+
+.story-section::-webkit-scrollbar {
+  display: none;
+}
+
+.story-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  width: 72px;
+}
+
+.story-avatar-ring {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  padding: 3px;
+  background: var(--ig-gradient);
+  position: relative;
+}
+
+.story-avatar-ring.add-ring {
+  background: var(--surface-elevated);
+  border: 1px dashed var(--text-muted);
+}
+
+.story-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--bg-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.2rem;
+  color: #fff;
+  overflow: hidden;
+}
+
+.story-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.story-avatar.xs {
+  width: 36px;
+  height: 36px;
+  font-size: 0.9rem;
+}
+
+.plus-badge {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ngl-gradient);
+  border: 2px solid var(--bg-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  color: #fff;
+}
+
+.story-username {
+  font-size: 0.74rem;
+  color: var(--text-main);
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ================= FEED POSTS & REELS ================= */
+.feed-container {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.post-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.post-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.post-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.post-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--ig-gradient);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  overflow: hidden;
+}
+
+.post-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.post-meta strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.post-meta span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.reel-tag {
+  background: rgba(255, 42, 133, 0.16);
+  color: #ff85b8;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.4px;
+}
+
+.post-caption {
+  padding: 0 14px 12px;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.post-media img,
+.post-media video.reel-player {
+  width: 100%;
+  max-height: 460px;
+  object-fit: cover;
+  display: block;
+  background: #000;
+}
+
+.post-media audio {
+  width: calc(100% - 28px);
+  margin: 0 14px 12px;
+}
+
+.post-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.action-btn {
+  background: none;
+  border: none;
+  color: var(--text-main);
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.action-btn.liked i {
+  color: #ff2a55;
+}
+
+.post-comments {
+  padding: 10px 14px 14px;
+  background: rgba(0, 0, 0, 0.22);
+  border-top: 1px solid var(--border);
+}
+
+.comment-item {
+  font-size: 0.84rem;
+  margin-bottom: 6px;
+}
+
+.comment-item strong {
+  color: #ff85b8;
+  margin-right: 6px;
+}
+
+.comment-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.comment-form input {
+  flex: 1;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 8px 14px;
+  color: #fff;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+/* ================= SEARCH & FORMS ================= */
+.section-header {
+  margin-bottom: 16px;
+}
+
+.section-header h2 {
+  font-size: 1.3rem;
+}
+
+.muted-text {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.search-bar-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.search-bar-box input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #fff;
+  outline: none;
+  font-size: 0.92rem;
+}
+
+.user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.user-row-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+}
+
+.glass-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+}
+
+.reward-tag {
+  display: inline-block;
+  margin-top: 6px;
+  background: rgba(251, 191, 36, 0.14);
+  color: #fbbf24;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.form-card textarea,
+.modal-card textarea {
+  width: 100%;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  color: #fff;
+  font-size: 0.94rem;
+  resize: none;
+  outline: none;
+  margin-bottom: 14px;
+}
+
+.file-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+  margin-bottom: 14px;
+}
+
+.file-dropzone.compact {
+  padding: 14px;
+}
+
+.file-dropzone i {
+  font-size: 1.5rem;
+  color: var(--accent-pink);
+}
+
+.media-preview {
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.media-preview img,
+.media-preview video {
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+}
+
+/* ================= NGL CONFESSION + USERNAME DROPDOWN ================= */
+.ngl-sender-card {
+  background: var(--ngl-gradient);
+  border-radius: 24px;
+  padding: 20px;
+  color: #fff;
+  box-shadow: 0 14px 34px rgba(255, 42, 133, 0.28);
+  margin-bottom: 22px;
+}
+
+.ngl-badge {
+  display: inline-block;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+
+.ngl-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.autocomplete-wrapper {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.ngl-input-row {
+  display: flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-md);
+  padding: 0 12px;
+}
+
+.ngl-input-row span {
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+.ngl-input-row input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: #fff;
+  padding: 11px 0;
+  font-weight: 700;
+  outline: none;
+}
+
+.ngl-input-row input::placeholder,
+.ngl-sender-card textarea::placeholder {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.user-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #181824;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-md);
+  max-height: 190px;
+  overflow-y: auto;
+  z-index: 80;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65);
+}
+
+.dropdown-user-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background 0.15s;
+}
+
+.dropdown-user-item:last-child {
+  border-bottom: none;
+}
+
+.dropdown-user-item:hover {
+  background: rgba(255, 42, 133, 0.22);
+}
+
+.dropdown-user-item strong {
+  font-size: 0.9rem;
+  color: #fff;
+}
+
+.dropdown-user-item span {
+  font-size: 0.74rem;
+  color: #ff85b8;
+  font-weight: 700;
+}
+
+.ngl-sender-card textarea {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 12px;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  resize: none;
+  outline: none;
+  margin-bottom: 14px;
+}
+
+.inbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.privacy-chip {
+  font-size: 0.75rem;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.inbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confession-inbox-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.confession-inbox-banner {
+  background: var(--ngl-gradient);
+  padding: 10px 14px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  display: flex;
+  justify-content: space-between;
+}
+
+.confession-inbox-body {
+  padding: 14px;
+}
+
+.confession-quote {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.revealed-badge {
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* ================= PROFILE & SETTINGS ================= */
+.account-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.profile-hero {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.avatar-wrapper {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 12px;
+}
+
+.profile-avatar {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--ig-gradient);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  font-weight: 800;
+  overflow: hidden;
+}
+
+.profile-avatar.sm {
+  width: 64px;
+  height: 64px;
+  font-size: 1.6rem;
+  margin: 0 auto 10px;
+}
+
+.profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.edit-avatar-btn {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.profile-stats {
+  display: flex;
+  justify-content: space-around;
+  margin: 16px 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.stat-box strong {
+  display: block;
+  font-size: 1.1rem;
+}
+
+.stat-box span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.content-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.tab-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  border-color: var(--accent-pink);
+  color: #fff;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.grid-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.grid-tile img,
+.grid-tile video {
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+
+.settings-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-item {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 16px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-item i:first-child {
+  margin-right: 10px;
+  color: var(--accent-pink);
+}
+
+.settings-item.danger {
+  color: #f87171;
+}
+
+.settings-item.danger i:first-child {
+  color: #f87171;
+}
+
+.info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 14px 0;
+}
+
+.password-mask {
+  font-family: monospace;
+  font-size: 1.1rem;
+  margin-top: 4px;
+  color: #fbbf24;
+}
+
+.policy-card h3 {
+  font-size: 1rem;
+  margin: 14px 0 6px;
+  color: #ff85b8;
+}
+
+.policy-card h3:first-child {
+  margin-top: 0;
+}
+
+.policy-card p {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.perk-list {
+  list-style: none;
+  margin: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.price-tag {
+  font-size: 2rem;
+  font-weight: 800;
+  margin-bottom: 14px;
+}
+
+.price-tag span {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.profile-credit-card {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.credit-balance-big {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: #fbbf24;
+  margin: 10px 0;
+}
+
+.rules-card h4 {
+  margin-bottom: 12px;
+}
+
+.rules-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-list li {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rules-list li strong {
+  color: #34d399;
+}
+
+.rules-list li strong.deduct {
+  color: #f87171;
+}
+
+/* ================= BOTTOM NAV ================= */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  width: 100%;
+  max-width: 480px;
+  background: rgba(14, 14, 21, 0.94);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 8px 4px;
+  z-index: 60;
+}
+
+.nav-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  position: relative;
+}
+
+.nav-btn i {
+  font-size: 1.2rem;
+}
+
+.nav-btn.active {
+  color: #fff;
+}
+
+.nav-btn.active i {
+  background: var(--ngl-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.notif-dot {
+  position: absolute;
+  top: 0;
+  right: 26%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-pink);
+}
+
+/* ================= MODALS ================= */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 200;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 20px;
+}
+
+.modal-card.center-text {
+  text-align: center;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.popup-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(255, 42, 133, 0.15);
+  color: var(--accent-pink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  margin: 0 auto 12px;
+}
+
+.story-viewer-box {
+  width: 100%;
+  max-width: 400px;
+  height: 78vh;
+  background: #111118;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.story-progress-bar {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.story-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--ngl-gradient);
+}
+
+.story-viewer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.story-author-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.story-author-meta span {
+  display: block;
+  font-size: 0.72rem;
+}
+
+.story-viewer-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  overflow-y: auto;
+}
+
+.story-viewer-body img,
+.story-viewer-body video {
+  max-width: 100%;
+  max-height: 52vh;
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+
+.story-viewer-footer {
+  padding: 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+  
+</style>
+<body>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- ================= AUTH OVERLAY ================= -->
+  <div id="auth-overlay" class="auth-overlay">
+    <div class="auth-card">
+      <h1 class="brand-logo large">Instant NGL</h1>
+      <p class="auth-subtitle">Share posts & reels. Send anonymous confessions.</p>
+
+      <div id="saved-account-view" class="hidden">
+        <p class="picker-label">Choose an account to continue</p>
+        <div id="saved-account-list" class="saved-account-list"></div>
+        <button type="button" id="switch-to-manual-signin" class="btn-ghost full-width">
+          <i class="fa-solid fa-right-to-bracket"></i> Use another account
+        </button>
+      </div>
+
+      <form id="signin-form" class="auth-form hidden">
+        <div class="input-group">
+          <i class="fa-solid fa-at"></i>
+          <input type="text" id="signin-username" placeholder="Username" required autocomplete="off">
+        </div>
+        <div class="input-group">
+          <i class="fa-solid fa-lock"></i>
+          <input type="password" id="signin-password" placeholder="Password" required>
+        </div>
+        <button type="submit" class="btn-gradient full-width">Sign In</button>
+        <button type="button" id="back-to-picker-btn" class="btn-ghost full-width hidden">Back to Saved Accounts</button>
+      </form>
+
+      <form id="signup-form" class="auth-form">
+        <div class="input-group">
+          <i class="fa-solid fa-at"></i>
+          <input type="text" id="signup-username" placeholder="Create username (no spaces)" required autocomplete="off">
+        </div>
+        <div class="input-group">
+          <i class="fa-solid fa-lock"></i>
+          <input type="password" id="signup-password" placeholder="Create password" required>
+        </div>
+        <button type="submit" class="btn-gradient full-width">Create Account</button>
+      </form>
+
+      <div id="auth-toggle-area" class="auth-footer">
+        <span id="auth-toggle-text">Already have an account?</span>
+        <button type="button" id="auth-toggle-btn" class="link-btn">Sign In</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APP SHELL ================= -->
+  <div id="app-shell" class="app-shell hidden">
+
+    <header class="app-header">
+      <div class="brand-logo">Instant NGL</div>
+      <div class="header-actions">
+        <button type="button" id="install-app-btn" class="pill-badge install-pill hidden" title="Install App">
+          <i class="fa-solid fa-download"></i> Install
+        </button>
+        <button type="button" class="pill-badge credit-pill" onclick="navigateTo('credits')">
+          <i class="fa-solid fa-coins"></i> <span id="header-credit-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-content">
+
+      <!-- 1. HOME: FOLLOW-ONLY STORIES + COMBINED POSTS & REELS -->
+      <section id="home" class="page active">
+        <div class="story-section" id="story-tray">
+          <div class="story-card add-story" onclick="openCreateStoryModal()">
+            <div class="story-avatar-ring add-ring">
+              <div class="story-avatar" id="my-story-avatar">?</div>
+              <span class="plus-badge"><i class="fa-solid fa-plus"></i></span>
+            </div>
+            <span class="story-username">Your Story</span>
+          </div>
+        </div>
+
+        <div id="feed-container" class="feed-container"></div>
+      </section>
+
+      <!-- 2. SEARCH USERS -->
+      <section id="search" class="page">
+        <div class="section-header">
+          <h2>Discover People</h2>
+          <p class="muted-text">Follow users to unlock their 24h stories</p>
+        </div>
+        <div class="search-bar-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" id="search-input" placeholder="Search by username...">
+          <button type="button" id="search-btn" class="btn-primary-sm">Search</button>
+        </div>
+        <div id="searchedUser-Section" class="user-list"></div>
+      </section>
+
+      <!-- 3. CREATE POST / REEL -->
+      <section id="createPost" class="page">
+        <div class="section-header">
+          <h2>Create Post or Reel</h2>
+          <span class="reward-tag"><i class="fa-solid fa-bolt"></i> 5 posts / 7 days = +10 Credits</span>
+        </div>
+        <div class="glass-card form-card">
+          <textarea id="post-caption" rows="4" placeholder="Write a caption for your post or reel..."></textarea>
+
+          <label class="file-dropzone" for="post-media-input">
+            <i class="fa-solid fa-photo-film"></i>
+            <span id="file-label">Attach Image, Video (Reel), or Music (No Documents)</span>
+            <input type="file" id="post-media-input" accept="image/*,video/*,audio/*" hidden>
+          </label>
+          <div id="media-preview-box" class="media-preview hidden"></div>
+
+          <button type="button" id="submit-post-btn" class="btn-gradient full-width">
+            <i class="fa-solid fa-paper-plane"></i> Publish
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. NOTIFICATION & ANONYMOUS CONFESSION -->
+      <section id="notificationConfession" class="page">
+        <div class="section-header">
+          <h2>Confessions & Inbox</h2>
+          <p class="muted-text">Strictly private to your account</p>
+        </div>
+
+        <div class="ngl-sender-card">
+          <div class="ngl-card-top">
+            <span class="ngl-badge"><i class="fa-solid fa-user-secret"></i> ANONYMOUS MODE</span>
+          </div>
+
+          <label class="ngl-label" for="confession-target-user">Select exact recipient username:</label>
+          <div class="autocomplete-wrapper">
+            <div class="ngl-input-row">
+              <span>@</span>
+              <input type="text" id="confession-target-user" placeholder="Type username to pick..." autocomplete="off" required>
+            </div>
+            <div id="confession-user-dropdown" class="user-dropdown hidden"></div>
+          </div>
+
+          <textarea id="confession-message" rows="3" placeholder="Send an anonymous confession... (15 credits to reveal sender)"></textarea>
+          <button type="button" id="send-confession-btn" class="btn-dark-pill full-width">
+            Send Confession Anonymously <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </div>
+
+        <div class="inbox-header">
+          <h3>Your Private Inbox</h3>
+          <span class="privacy-chip"><i class="fa-solid fa-shield-halved"></i> Only visible to you</span>
+        </div>
+        <div id="private-inbox-list" class="inbox-list"></div>
+      </section>
+
+      <!-- 5. PROFILE / ACCOUNT -->
+      <section id="account" class="page">
+        <div class="account-topbar">
+          <button type="button" id="profile-back-btn" class="icon-btn hidden" onclick="viewMyProfile()">
+            <i class="fa-solid fa-arrow-left"></i>
+          </button>
+          <h2 id="profile-header-title">My Profile</h2>
+          <button type="button" id="open-settings-btn" class="icon-btn" onclick="navigateTo('settings')">
+            <i class="fa-solid fa-gear"></i>
+          </button>
+        </div>
+
+        <div class="profile-hero glass-card">
+          <div class="avatar-wrapper">
+            <div id="profile-avatar-display" class="profile-avatar">U</div>
+            <label id="change-avatar-label" for="avatar-upload-input" class="edit-avatar-btn" title="Change Profile Picture">
+              <i class="fa-solid fa-camera"></i>
+            </label>
+            <input type="file" id="avatar-upload-input" accept="image/*" hidden>
+          </div>
+
+          <h3 id="profile-username-display">@username</h3>
+          <p class="muted-text">Instant NGL Creator</p>
+
+          <div class="profile-stats">
+            <div class="stat-box">
+              <strong id="profile-posts-count">0</strong>
+              <span>Posts</span>
+            </div>
+            <div class="stat-box">
+              <strong id="profile-followers-count">0</strong>
+              <span>Followers</span>
+            </div>
+            <div class="stat-box">
+              <strong id="profile-following-count">0</strong>
+              <span>Following</span>
+            </div>
+          </div>
+
+          <button type="button" id="profile-follow-btn" class="btn-gradient full-width hidden">Follow</button>
+        </div>
+
+        <div class="content-tabs">
+          <button type="button" class="tab-btn active" data-tab="posts" onclick="switchProfileTab('posts')">
+            <i class="fa-solid fa-table-cells"></i> Posts
+          </button>
+          <button type="button" class="tab-btn" data-tab="reels" onclick="switchProfileTab('reels')">
+            <i class="fa-solid fa-clapperboard"></i> Reels
+          </button>
+        </div>
+
+        <div id="profile-content-grid" class="profile-grid"></div>
+      </section>
+
+      <!-- 6. SETTINGS HUB -->
+      <section id="settings" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="navigateTo('account')"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2>Settings</h2>
+          <div style="width:36px"></div>
+        </div>
+
+        <div class="settings-menu">
+          <button type="button" class="settings-item" onclick="navigateTo('settingsAccount')">
+            <span><i class="fa-solid fa-user-shield"></i> Account & Password</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <button type="button" class="settings-item" onclick="navigateTo('privacyPolicy')">
+            <span><i class="fa-solid fa-file-contract"></i> Privacy & Policy</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <button type="button" class="settings-item" onclick="navigateTo('subscription')">
+            <span><i class="fa-solid fa-crown"></i> Subscription (Plus)</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <button type="button" class="settings-item" onclick="navigateTo('credits')">
+            <span><i class="fa-solid fa-coins"></i> Credits & Rewards</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <button type="button" class="settings-item danger" onclick="logoutUser()">
+            <span><i class="fa-solid fa-right-from-bracket"></i> Log Out</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- 7. ACCOUNT SETTINGS (SHOW PASSWORD) -->
+      <section id="settingsAccount" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="navigateTo('settings')"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2>Account Settings</h2>
+          <div style="width:36px"></div>
+        </div>
+
+        <div class="glass-card account-info-card">
+          <div class="info-row">
+            <span class="muted-text">Username</span>
+            <strong id="settings-username-val">@user</strong>
+          </div>
+          <hr class="divider">
+          <div class="info-row">
+            <div>
+              <span class="muted-text">Account Password</span>
+              <div id="password-display-box" class="password-mask">••••••••</div>
+            </div>
+            <button type="button" id="toggle-password-btn" class="btn-primary-sm" onclick="toggleShowPassword()">
+              Show Password
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. PRIVACY & POLICY -->
+      <section id="privacyPolicy" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="navigateTo('settings')"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2>Privacy & Policy</h2>
+          <div style="width:36px"></div>
+        </div>
+
+        <div class="glass-card policy-card">
+          <h3>1. Strict Inbox & Notification Isolation</h3>
+          <p>Every Instant NGL account operates under strict notification isolation. Confessions and alerts are delivered exclusively to the recipient's private inbox. Senders never receive copies of confessions they send.</p>
+
+          <h3>2. Anonymous Confessions & Credit Reveals</h3>
+          <p>Select a recipient username from the dropdown list to prevent mistaken delivery. Recipients may spend <strong>15 earned credits</strong> to reveal the sender's username.</p>
+
+          <h3>3. Follow-Gated 24-Hour Stories</h3>
+          <p>Public posts and reels appear in the Home feed, while 24-hour stories are visible strictly to approved followers. Story views and reactions belong solely to the story creator.</p>
+
+          <h3>4. Strict Credit & Like/Unlike Rules</h3>
+          <p>Liking another user's post awards <strong>+1 credit</strong>; unliking removes <strong>-1 credit</strong>. Commenting awards <strong>+2 credits</strong>, liking a story awards <strong>+3 credits</strong>, 3 stories in 2 days awards <strong>+9 credits</strong>, and 5 posts in 1 week awards <strong>+10 credits</strong>.</p>
+        </div>
+      </section>
+
+      <!-- 9. SUBSCRIPTION -->
+      <section id="subscription" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="navigateTo('settings')"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2>Subscription</h2>
+          <div style="width:36px"></div>
+        </div>
+
+        <div class="ngl-sender-card subscription-card">
+          <span class="ngl-badge">PRO TIER</span>
+          <h3>Instant NGL Plus</h3>
+          <ul class="perk-list">
+            <li><i class="fa-solid fa-check-circle"></i> Instant Anonymous Message Reveal</li>
+            <li><i class="fa-solid fa-check-circle"></i> Unlimited Credits for 1 Month</li>
+            <li><i class="fa-solid fa-check-circle"></i> Priority Story Placement</li>
+          </ul>
+          <div class="price-tag">₱49.00 <span>/ month</span></div>
+          <button type="button" class="btn-dark-pill full-width" onclick="openSubPopup()">Purchase</button>
+        </div>
+      </section>
+
+      <!-- 10. CREDITS & EARNING RULES -->
+      <section id="credits" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="navigateTo('settings')"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2>Credits Wallet</h2>
+          <div style="width:36px"></div>
+        </div>
+
+        <div class="glass-card profile-credit-card">
+          <div id="credit-avatar" class="profile-avatar sm">U</div>
+          <h3 id="credit-username">@user</h3>
+          <div class="credit-balance-big">
+            <i class="fa-solid fa-coins"></i> <span id="wallet-credit-count">0</span>
+          </div>
+          <p class="muted-text">Anonymous Sender Reveal Cost: <strong>15 Credits</strong></p>
+        </div>
+
+        <div class="glass-card rules-card">
+          <h4>Strict Credit Rules</h4>
+          <ul class="rules-list">
+            <li><span><i class="fa-solid fa-pen-to-square"></i> 5 Posts within 1 week</span> <strong>+10 Credits</strong></li>
+            <li><span><i class="fa-solid fa-circle-play"></i> 3 Stories within 2 days</span> <strong>+9 Credits</strong></li>
+            <li><span><i class="fa-solid fa-comment"></i> Comment on someone's post</span> <strong>+2 Credits</strong></li>
+            <li><span><i class="fa-solid fa-heart"></i> Like another user's post</span> <strong>+1 Credit</strong></li>
+            <li><span><i class="fa-solid fa-heart-crack"></i> Unlike another user's post</span> <strong class="deduct">-1 Credit</strong></li>
+            <li><span><i class="fa-solid fa-fire"></i> Like a followed user's story</span> <strong>+3 Credits</strong></li>
+          </ul>
+        </div>
+      </section>
+
+    </main>
+
+    <nav class="bottom-nav">
+      <button type="button" class="nav-btn active" data-target="home" onclick="navigateTo('home')">
+        <i class="fa-solid fa-house"></i>
+        <span>Home</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="search" onclick="navigateTo('search')">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <span>Search</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="createPost" onclick="navigateTo('createPost')">
+        <i class="fa-solid fa-square-plus"></i>
+        <span>Post</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="notificationConfession" onclick="navigateTo('notificationConfession')">
+        <i class="fa-solid fa-heart"></i>
+        <span id="nav-notif-dot" class="notif-dot hidden"></span>
+        <span>Inbox</span>
+      </button>
+      <button type="button" class="nav-btn" data-target="account" onclick="viewMyProfile()">
+        <i class="fa-solid fa-user"></i>
+        <span>Account</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+  <div id="create-story-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create 24h Story</h3>
+        <button type="button" class="icon-btn" onclick="closeModal('create-story-modal')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="muted-text" style="margin-bottom:12px;">3 stories in 2 days earns <strong>+9 Credits</strong>. Visible only to your followers.</p>
+      <textarea id="story-text-input" rows="3" placeholder="Write a story caption..."></textarea>
+      <label class="file-dropzone compact" for="story-media-input">
+        <i class="fa-solid fa-image"></i>
+        <span id="story-file-label">Optional Image or Video</span>
+        <input type="file" id="story-media-input" accept="image/*,video/*" hidden>
+      </label>
+      <button type="button" id="publish-story-btn" class="btn-gradient full-width">Share Story</button>
+    </div>
+  </div>
+
+  <div id="story-viewer-modal" class="modal-backdrop hidden">
+    <div class="story-viewer-box">
+      <div class="story-progress-bar"><div class="story-progress-fill"></div></div>
+      <div class="story-viewer-header">
+        <div class="story-author-meta">
+          <div id="viewer-avatar" class="story-avatar xs">U</div>
+          <div>
+            <strong id="viewer-username">@user</strong>
+            <span id="viewer-time" class="muted-text">Just now</span>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" onclick="closeModal('story-viewer-modal')"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="story-viewer-body" class="story-viewer-body"></div>
+      <div id="story-viewer-footer" class="story-viewer-footer"></div>
+    </div>
+  </div>
+
+  <div id="sub-popup-modal" class="modal-backdrop hidden">
+    <div class="modal-card center-text">
+      <div class="popup-icon"><i class="fa-solid fa-lock"></i></div>
+      <h3>Subscription Unavailable</h3>
+      <p>Not available for now, you must earn credit to reveal anonymous message.</p>
+      <button type="button" class="btn-gradient full-width" onclick="closeModal('sub-popup-modal')">Got It</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    
+    /* ==========================================================================
+   INSTANT NGL - CLEAN MULTI-USER ENGINE, SUPABASE READY, STRICT CREDITS
+   ========================================================================== */
+
+// 1. SUPABASE CONFIGURATION (Replace with your real Project URL & Anon Key)
+const SUPABASE_URL = 'https://vdsllgfyeyapyemtitga.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_jXcVr_XQNemNBMYoBhKdMQ_0cp614gX';
+
+const supabaseClient = (
+  window.supabase &&
+  SUPABASE_URL &&
+  SUPABASE_ANON_KEY &&
+  !SUPABASE_URL.includes('https://vdsllgfyeyapyemtitga.supabase.co') &&
+  !SUPABASE_ANON_KEY.includes('sb_publishable_jXcVr_XQNemNBMYoBhKdMQ_0cp614gX')
+) ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const DB_KEY = 'instant_ngl_clean_db_v2';
+const DEVICE_REGISTERED_KEY = 'instant_ngl_device_signed_up';
+const CURRENT_USER_KEY = 'instant_ngl_active_user';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TWO_DAYS_MS = 2 * DAY_MS;
+const WEEK_MS = 7 * DAY_MS;
+
+// Clean empty database — NO dummy posts, NO seed stories, NO fake users
+function getEmptyDB() {
+  return {
+    users: [],
+    posts: [],
+    stories: [],
+    confessions: []
+  };
+}
+
+function loadDB() {
+  const raw = localStorage.getItem(DB_KEY);
+  if (!raw) {
+    const empty = getEmptyDB();
+    saveDB(empty);
+    return empty;
+  }
+  return JSON.parse(raw);
+}
+
+function saveDB(db) {
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  if (supabaseClient) {
+    syncSnapshotToSupabase(db).catch(() => {});
+  }
+}
+
+async function syncSnapshotToSupabase(db) {
+  // Optional cloud sync if you create a `app_state` table with (id text primary key, payload jsonb)
+  await supabaseClient.from('app_state').upsert({
+    id: 'instant_ngl_main',
+    payload: db,
+    updated_at: new Date().toISOString()
+  });
+}
+
+async function pullSnapshotFromSupabase() {
+  if (!supabaseClient) return;
+  const { data, error } = await supabaseClient
+    .from('app_state')
+    .select('payload')
+    .eq('id', 'instant_ngl_main')
+    .single();
+  if (!error && data && data.payload) {
+    db = data.payload;
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+    if (currentUser) {
+      currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
+      refreshAllUI();
+    }
+  }
+}
+
+let db = loadDB();
+let currentUser = null;
+let viewedProfileUsername = null;
+let currentProfileTab = 'posts';
+let passwordVisible = false;
+let deferredInstallPrompt = null;
+
+// ================= PWA / CREATE SHORTCUT =================
+function initPWA() {
+  const svgIcon = encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+      <defs>
+        <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ff2a85"/>
+          <stop offset="100%" stop-color="#ff7a00"/>
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="120" fill="url(#g)"/>
+      <text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="900" font-size="180">NGL</text>
+    </svg>
+  `);
+
+  const manifest = {
+    name: 'Instant NGL',
+    short_name: 'Instant NGL',
+    start_url: './',
+    display: 'standalone',
+    background_color: '#0a0a0f',
+    theme_color: '#ff2a85',
+    icons: [{
+      src: `data:image/svg+xml,${svgIcon}`,
+      sizes: '512x512',
+      type: 'image/svg+xml',
+      purpose: 'any maskable'
+    }]
+  };
+
+  const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+  document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const swCode = `
+      self.addEventListener('install', (e) => self.skipWaiting());
+      self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+    `;
+    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.getElementById('install-app-btn').classList.remove('hidden');
+  });
+
+  document.getElementById('install-app-btn').addEventListener('click', async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.getElementById('install-app-btn').classList.add('hidden');
+    } else {
+      showToast('Use browser menu (⋮) → "Add to Home screen" or "Create shortcut".');
+    }
+  });
+}
+
+// ================= TOAST =================
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+}
+
+// ================= AUTH & ACCOUNT PICKER =================
+function initAuthUI() {
+  const hasSignedUpOnDevice = localStorage.getItem(DEVICE_REGISTERED_KEY) === 'true';
+  const savedActiveUsername = localStorage.getItem(CURRENT_USER_KEY);
+
+  if (savedActiveUsername) {
+    const found = db.users.find(u => u.username === savedActiveUsername);
+    if (found) {
+      loginSuccess(found);
+      return;
+    }
+  }
+
+  document.getElementById('auth-overlay').classList.remove('hidden');
+  document.getElementById('app-shell').classList.add('hidden');
+
+  if (hasSignedUpOnDevice) {
+    document.getElementById('signup-form').classList.add('hidden');
+    document.getElementById('auth-toggle-area').classList.add('hidden');
+    showGoogleStyleAccountPicker();
+  } else {
+    document.getElementById('signup-form').classList.remove('hidden');
+    document.getElementById('signin-form').classList.add('hidden');
+    document.getElementById('saved-account-view').classList.add('hidden');
+  }
+}
+
+function showGoogleStyleAccountPicker() {
+  const deviceAccounts = JSON.parse(localStorage.getItem('instant_ngl_device_accounts') || '[]');
+  const listEl = document.getElementById('saved-account-list');
+  listEl.innerHTML = '';
+
+  const validAccounts = deviceAccounts.filter(uname => db.users.some(u => u.username === uname));
+
+  if (validAccounts.length > 0) {
+    document.getElementById('saved-account-view').classList.remove('hidden');
+    document.getElementById('signin-form').classList.add('hidden');
+
+    validAccounts.forEach(uname => {
+      const userObj = db.users.find(u => u.username === uname);
+      const card = document.createElement('div');
+      card.className = 'google-style-account-card';
+      card.innerHTML = `
+        <div class="g-card-avatar">${renderAvatarInner(userObj)}</div>
+        <div class="g-card-info">
+          <strong>@${escapeHTML(userObj.username)}</strong>
+          <span>Instant NGL Account • Tap to Sign In</span>
+        </div>
+        <i class="fa-solid fa-chevron-right" style="color:var(--text-muted)"></i>
+      `;
+      card.onclick = () => loginSuccess(userObj);
+      listEl.appendChild(card);
+    });
+  } else {
+    document.getElementById('saved-account-view').classList.add('hidden');
+    document.getElementById('signin-form').classList.remove('hidden');
+  }
+}
+
+document.getElementById('auth-toggle-btn').addEventListener('click', () => {
+  const signupForm = document.getElementById('signup-form');
+  const signinForm = document.getElementById('signin-form');
+  const toggleText = document.getElementById('auth-toggle-text');
+  const toggleBtn = document.getElementById('auth-toggle-btn');
+
+  if (signupForm.classList.contains('hidden')) {
+    signupForm.classList.remove('hidden');
+    signinForm.classList.add('hidden');
+    toggleText.textContent = 'Already have an account?';
+    toggleBtn.textContent = 'Sign In';
+  } else {
+    signupForm.classList.add('hidden');
+    signinForm.classList.remove('hidden');
+    toggleText.textContent = 'Need an account?';
+    toggleBtn.textContent = 'Sign Up';
+  }
+});
+
+document.getElementById('switch-to-manual-signin').addEventListener('click', () => {
+  document.getElementById('saved-account-view').classList.add('hidden');
+  document.getElementById('signin-form').classList.remove('hidden');
+  document.getElementById('back-to-picker-btn').classList.remove('hidden');
+});
+
+document.getElementById('back-to-picker-btn').addEventListener('click', () => {
+  showGoogleStyleAccountPicker();
+});
+
+document.getElementById('signup-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (localStorage.getItem(DEVICE_REGISTERED_KEY) === 'true') {
+    showToast('Sign up is disabled on this device. Please sign in.');
+    initAuthUI();
+    return;
+  }
+
+  const rawUser = document.getElementById('signup-username').value.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '');
+  const password = document.getElementById('signup-password').value.trim();
+
+  if (!rawUser || password.length < 4) {
+    showToast('Enter a valid username and password (min 4 chars).');
+    return;
+  }
+
+  if (db.users.some(u => u.username === rawUser)) {
+    showToast('Username already exists.');
+    return;
+  }
+
+  const newUser = {
+    username: rawUser,
+    password,
+    avatar: '',
+    credits: 0,
+    followers: [],
+    following: [],
+    postTimestamps: [],
+    storyTimestamps: []
+  };
+
+  db.users.push(newUser);
+  saveDB(db);
+
+  localStorage.setItem(DEVICE_REGISTERED_KEY, 'true');
+  const deviceAccounts = JSON.parse(localStorage.getItem('instant_ngl_device_accounts') || '[]');
+  if (!deviceAccounts.includes(rawUser)) deviceAccounts.push(rawUser);
+  localStorage.setItem('instant_ngl_device_accounts', JSON.stringify(deviceAccounts));
+
+  showToast(`Welcome @${rawUser}!`);
+  loginSuccess(newUser);
+});
+
+document.getElementById('signin-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const uname = document.getElementById('signin-username').value.trim().toLowerCase();
+  const pass = document.getElementById('signin-password').value;
+
+  const user = db.users.find(u => u.username === uname && u.password === pass);
+  if (!user) {
+    showToast('Invalid username or password.');
+    return;
+  }
+
+  const deviceAccounts = JSON.parse(localStorage.getItem('instant_ngl_device_accounts') || '[]');
+  if (!deviceAccounts.includes(user.username)) {
+    deviceAccounts.push(user.username);
+    localStorage.setItem('instant_ngl_device_accounts', JSON.stringify(deviceAccounts));
+  }
+
+  loginSuccess(user);
+});
+
+function loginSuccess(user) {
+  currentUser = user;
+  localStorage.setItem(CURRENT_USER_KEY, user.username);
+  document.getElementById('auth-overlay').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+  refreshAllUI();
+  navigateTo('home');
+}
+
+function logoutUser() {
+  currentUser = null;
+  localStorage.removeItem(CURRENT_USER_KEY);
+  passwordVisible = false;
+  initAuthUI();
+}
+
+// ================= NAVIGATION =================
+function navigateTo(pageId) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const target = document.getElementById(pageId);
+  if (target) target.classList.add('active');
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.target === pageId);
+  });
+
+  if (pageId === 'home') {
+    renderStories();
+    renderFeed();
+  } else if (pageId === 'search') {
+    renderSearchUsers(document.getElementById('search-input').value.trim().toLowerCase());
+  } else if (pageId === 'notificationConfession') {
+    renderPrivateInbox();
+  } else if (pageId === 'credits' || pageId === 'settingsAccount') {
+    updateHeaderAndWallet();
+  }
+}
+
+function refreshAllUI() {
+  updateHeaderAndWallet();
+  renderStories();
+  renderFeed();
+  renderPrivateInbox();
+  viewMyProfile(false);
+}
+
+function updateHeaderAndWallet() {
+  if (!currentUser) return;
+  currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
+  document.getElementById('header-credit-count').textContent = currentUser.credits;
+  document.getElementById('wallet-credit-count').textContent = currentUser.credits;
+  document.getElementById('credit-username').textContent = `@${currentUser.username}`;
+  document.getElementById('credit-avatar').innerHTML = renderAvatarInner(currentUser);
+  document.getElementById('my-story-avatar').innerHTML = renderAvatarInner(currentUser);
+
+  document.getElementById('settings-username-val').textContent = `@${currentUser.username}`;
+  const passBox = document.getElementById('password-display-box');
+  const toggleBtn = document.getElementById('toggle-password-btn');
+  if (passwordVisible) {
+    passBox.textContent = currentUser.password;
+    toggleBtn.textContent = 'Hide Password';
+  } else {
+    passBox.textContent = '•'.repeat(currentUser.password.length);
+    toggleBtn.textContent = 'Show Password';
+  }
+}
+
+function toggleShowPassword() {
+  passwordVisible = !passwordVisible;
+  updateHeaderAndWallet();
+}
+
+// ================= STRICT CREDIT ENGINE (+ / -) =================
+function adjustCredits(username, delta, reason) {
+  const user = db.users.find(u => u.username === username);
+  if (!user) return;
+  user.credits = Math.max(0, user.credits + delta);
+  saveDB(db);
+  if (currentUser && currentUser.username === username) {
+    currentUser = user;
+    updateHeaderAndWallet();
+    const sign = delta > 0 ? `+${delta}` : `${delta}`;
+    showToast(`${sign} Credit${Math.abs(delta) === 1 ? '' : 's'} (${reason})`);
+  }
+}
+
+// ================= STORIES (24H + FOLLOWERS ONLY) =================
+function openCreateStoryModal() {
+  document.getElementById('story-text-input').value = '';
+  document.getElementById('story-media-input').value = '';
+  document.getElementById('story-file-label').textContent = 'Optional Image or Video';
+  document.getElementById('create-story-modal').classList.remove('hidden');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+document.getElementById('story-media-input').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) document.getElementById('story-file-label').textContent = file.name;
+});
+
+document.getElementById('publish-story-btn').addEventListener('click', async () => {
+  const text = document.getElementById('story-text-input').value.trim();
+  const file = document.getElementById('story-media-input').files[0];
+
+  if (!text && !file) {
+    showToast('Add a caption or image/video.');
+    return;
+  }
+
+  let mediaType = null;
+  let mediaData = null;
+
+  if (file) {
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      showToast('Stories only accept Image or Video files.');
+      return;
+    }
+    mediaType = file.type.startsWith('image/') ? 'image' : 'video';
+    mediaData = await readFileAsDataURL(file);
+  }
+
+  const now = Date.now();
+  db.stories.unshift({
+    id: 'story_' + now,
+    author: currentUser.username,
+    text,
+    mediaType,
+    mediaData,
+    views: [],
+    likes: [],
+    createdAt: now
+  });
+
+  const userObj = db.users.find(u => u.username === currentUser.username);
+  userObj.storyTimestamps = userObj.storyTimestamps.filter(ts => now - ts <= TWO_DAYS_MS);
+  userObj.storyTimestamps.push(now);
+
+  if (userObj.storyTimestamps.length >= 3) {
+    userObj.storyTimestamps = [];
+    adjustCredits(currentUser.username, 9, '3 Stories in 2 Days');
+  } else {
+    showToast(`Story shared (${userObj.storyTimestamps.length}/3 in 2 days for +9 credits)`);
+  }
+
+  saveDB(db);
+  closeModal('create-story-modal');
+  renderStories();
+});
+
+function renderStories() {
+  const tray = document.getElementById('story-tray');
+  const addBtn = tray.firstElementChild;
+  tray.innerHTML = '';
+  tray.appendChild(addBtn);
+
+  const now = Date.now();
+  db.stories = db.stories.filter(s => now - s.createdAt < DAY_MS);
+  saveDB(db);
+
+  const allowedAuthors = new Set([currentUser.username, ...currentUser.following]);
+  const visibleStories = db.stories.filter(s => allowedAuthors.has(s.author));
+
+  const latestByAuthor = new Map();
+  visibleStories.forEach(s => {
+    if (!latestByAuthor.has(s.author)) latestByAuthor.set(s.author, s);
+  });
+
+  latestByAuthor.forEach((story, authorName) => {
+    const authorUser = db.users.find(u => u.username === authorName);
+    const card = document.createElement('div');
+    card.className = 'story-card';
+    card.innerHTML = `
+      <div class="story-avatar-ring">
+        <div class="story-avatar">${renderAvatarInner(authorUser)}</div>
+      </div>
+      <span class="story-username">${authorName === currentUser.username ? 'My Story' : '@' + escapeHTML(authorName)}</span>
+    `;
+    card.onclick = () => openStoryViewer(story.id);
+    tray.appendChild(card);
+  });
+}
+
+function openStoryViewer(storyId) {
+  const story = db.stories.find(s => s.id === storyId);
+  if (!story) return;
+
+  const isOwner = story.author === currentUser.username;
+  if (!isOwner && !story.views.includes(currentUser.username)) {
+    story.views.push(currentUser.username);
+    saveDB(db);
+  }
+
+  const authorObj = db.users.find(u => u.username === story.author);
+  document.getElementById('viewer-avatar').innerHTML = renderAvatarInner(authorObj);
+  document.getElementById('viewer-username').textContent = `@${story.author}`;
+  document.getElementById('viewer-time').textContent = timeAgo(story.createdAt);
+
+  const bodyEl = document.getElementById('story-viewer-body');
+  bodyEl.innerHTML = '';
+  if (story.mediaType === 'image') {
+    bodyEl.innerHTML += `<img src="${story.mediaData}" alt="Story">`;
+  } else if (story.mediaType === 'video') {
+    bodyEl.innerHTML += `<video src="${story.mediaData}" controls autoplay></video>`;
+  }
+  if (story.text) {
+    bodyEl.innerHTML += `<p style="font-size:1.15rem; font-weight:700;">${escapeHTML(story.text)}</p>`;
+  }
+
+  const footerEl = document.getElementById('story-viewer-footer');
+  if (isOwner) {
+    footerEl.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span><i class="fa-solid fa-eye"></i> <strong>${story.views.length}</strong> Views</span>
+        <span><i class="fa-solid fa-heart" style="color:#ff2a55"></i> <strong>${story.likes.length}</strong> Reactions</span>
+      </div>
+      <p class="muted-text" style="margin-top:6px; font-size:0.76rem;">
+        Liked by: ${story.likes.length ? story.likes.map(u => '@' + u).join(', ') : 'No reactions yet'}
+      </p>
+    `;
+  } else {
+    const alreadyLiked = story.likes.includes(currentUser.username);
+    footerEl.innerHTML = `
+      <button type="button" class="btn-gradient full-width" ${alreadyLiked ? 'disabled' : ''} onclick="likeStory('${story.id}')">
+        <i class="fa-solid fa-heart"></i> ${alreadyLiked ? 'Liked Story' : 'Like Story (+3 Credits)'}
+      </button>
+    `;
+  }
+
+  document.getElementById('story-viewer-modal').classList.remove('hidden');
+}
+
+function likeStory(storyId) {
+  const story = db.stories.find(s => s.id === storyId);
+  if (!story || story.author === currentUser.username || story.likes.includes(currentUser.username)) return;
+  story.likes.push(currentUser.username);
+  saveDB(db);
+  adjustCredits(currentUser.username, 3, 'Liked Story');
+  openStoryViewer(storyId);
+}
+
+// ================= CREATE POST / REEL =================
+document.getElementById('post-media-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  const previewBox = document.getElementById('media-preview-box');
+  if (!file) return;
+
+  const allowed = file.type.startsWith('image/') || file.type.startsWith('video/') || file.type.startsWith('audio/');
+  if (!allowed) {
+    e.target.value = '';
+    showToast('Documents are not allowed. Only Image, Video (Reel), or Music.');
+    return;
+  }
+
+  document.getElementById('file-label').textContent = file.name;
+  const dataUrl = await readFileAsDataURL(file);
+  previewBox.classList.remove('hidden');
+
+  if (file.type.startsWith('image/')) {
+    previewBox.innerHTML = `<img src="${dataUrl}">`;
+  } else if (file.type.startsWith('video/')) {
+    prreviewBox.innerHTML = `<video src="${dataUrl}" controls></video>`;
+  } else {
+    previewBox.innerHTML = `<audio src="${dataUrl}" controls style="width:100%"></audio>`;
+  }
+});
+
+document.getElementById('submit-post-btn').addEventListener('click', async () => {
+  const caption = document.getElementById('post-caption').value.trim();
+  const file = document.getElementById('post-media-input').files[0];
+
+  if (!caption && !file) {
+    showToast('Write a caption or attach media first.');
+    return;
+  }
+
+  let mediaType = null;
+  let mediaData = null;
+
+  if (file) {
+    if (file.type.startsWith('image/')) mediaType = 'image';
+    else if (file.type.startsWith('video/')) mediaType = 'video';
+    else if (file.type.startsWith('audio/')) mediaType = 'audio';
+    else {
+      showToast('Invalid file type.');
+      return;
+    }
+    mediaData = await readFileAsDataURL(file);
+  }
+
+  const now = Date.now();
+  db.posts.unshift({
+    id: 'post_' + now,
+    author: currentUser.username,
+    caption,
+    mediaType,
+    mediaData,
+    likes: [],
+    comments: [],
+    createdAt: now
+  });
+
+  const userObj = db.users.find(u => u.username === currentUser.username);
+  userObj.postTimestamps = userObj.postTimestamps.filter(ts => now - ts <= WEEK_MS);
+  userObj.postTimestamps.push(now);
+
+  if (userObj.postTimestamps.length >= 5) {
+    userObj.postTimestamps = [];
+    adjustCredits(currentUser.username, 10, '5 Posts in 1 Week');
+  } else {
+    showToast(`Published! (${userObj.postTimestamps.length}/5 this week for +10 credits)`);
+  }
+
+  saveDB(db);
+  document.getElementById('post-caption').value = '';
+  document.getElementById('post-media-input').value = '';
+  document.getElementById('file-label').textContent = 'Attach Image, Video (Reel), or Music (No Documents)';
+  document.getElementById('media-preview-box').classList.add('hidden');
+
+  navigateTo('home');
+});
+
+// ================= HOME FEED (COMBINED POSTS & WATCHABLE REELS) =================
+function renderFeed() {
+  const feed = document.getElementById('feed-container');
+  feed.innerHTML = '';
+
+  if (db.posts.length === 0) {
+    feed.innerHTML = `
+      <div class="glass-card" style="text-align:center; padding:32px 18px;">
+        <i class="fa-solid fa-clapperboard" style="font-size:1.8rem; color:var(--accent-pink); margin-bottom:10px;"></i>
+        <h3>No Posts or Reels Yet</h3>
+        <p class="muted-text" style="margin-top:6px;">Tap <strong>Post</strong> below to share the first photo, reel, or update.</p>
+      </div>
+    `;
+    return;
+  }
+
+  db.posts.forEach(post => {
+    const authorObj = db.users.find(u => u.username === post.author) || { username: post.author, avatar: '' };
+    const isLiked = post.likes.includes(currentUser.username);
+    const isReel = post.mediaType === 'video';
+
+    let mediaHTML = '';
+    if (post.mediaType === 'image') {
+      mediaHTML = `<div class="post-media"><img src="${post.mediaData}" alt="Post"></div>`;
+    } else if (post.mediaType === 'video') {
+      mediaHTML = `<div class="post-media"><video class="reel-player" src="${post.mediaData}" controls playsinline loop></video></div>`;
+    } else if (post.mediaType === 'audio') {
+      mediaHTML = `<div class="post-media"><audio src="${post.mediaData}" controls></audio></div>`;
+    }
+
+    const commentsHTML = post.comments.map(c => `
+      <div class="comment-item"><strong>@${escapeHTML(c.user)}</strong> ${escapeHTML(c.text)}</div>
+    `).join('');
+
+    const card = document.createElement('article');
+    card.className = 'post-card';
+    card.innerHTML = `
+      <div class="post-header">
+        <div class="post-user" onclick="openUserProfile('${post.author}')">
+          <div class="post-avatar">${renderAvatarInner(authorObj)}</div>
+          <div class="post-meta">
+            <strong>@${escapeHTML(post.author)}</strong>
+            <span>${timeAgo(post.createdAt)}</span>
+          </div>
+        </div>
+        ${isReel ? `<span class="reel-tag"><i class="fa-solid fa-clapperboard"></i> REEL</span>` : ''}
+      </div>
+      ${post.caption ? `<p class="post-caption">${escapeHTML(post.caption)}</p>` : ''}
+      ${mediaHTML}
+      <div class="post-actions">
+        <button type="button" class="action-btn ${isLiked ? 'liked' : ''}" onclick="togglePostLike('${post.id}')">
+          <i class="fa-${isLiked ? 'solid' : 'regular'} fa-heart"></i> ${post.likes.length}
+        </button>
+        <span class="action-btn">
+          <i class="fa-regular fa-comment"></i> ${post.comments.length}
+        </span>
+      </div>
+      <div class="post-comments">
+        ${commentsHTML}
+        <form class="comment-form" onsubmit="submitComment(event, '${post.id}')">
+          <input type="text" placeholder="Add a comment (+2 credits)..." required>
+          <button type="submit" class="btn-primary-sm">Post</button>
+        </form>
+      </div>
+    `;
+    feed.appendChild(card);
+  });
+}
+
+// Strict Rule: Like = +1 credit on someone else's post, Unlike = -1 credit, re-like = +1 credit
+function togglePostLike(postId) {
+  const post = db.posts.find(p => p.id === postId);
+  if (!post) return;
+
+  const idx = post.likes.indexOf(currentUser.username);
+  if (idx === -1) {
+    post.likes.push(currentUser.username);
+    saveDB(db);
+    if (post.author !== currentUser.username) {
+      adjustCredits(currentUser.username, 1, 'Liked Post');
+    }
+  } else {
+    post.likes.splice(idx, 1);
+    saveDB(db);
+    if (post.author !== currentUser.username) {
+      adjustCredits(currentUser.username, -1, 'Unliked Post');
+    }
+  }
+  renderFeed();
+}
+
+function submitComment(e, postId) {
+  e.preventDefault();
+  const input = e.target.querySelector('input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  const post = db.posts.find(p => p.id === postId);
+  if (!post) return;
+
+  post.comments.push({ user: currentUser.username, text });
+  saveDB(db);
+
+  if (post.author !== currentUser.username) {
+    adjustCredits(currentUser.username, 2, 'Commented on Post');
+  }
+  renderFeed();
+}
+
+// ================= SEARCH & FOLLOW =================
+document.getElementById('search-btn').addEventListener('click', () => {
+  renderSearchUsers(document.getElementById('search-input').value.trim().toLowerCase());
+});
+
+document.getElementById('search-input').addEventListener('input', (e) => {
+  renderSearchUsers(e.target.value.trim().toLowerCase());
+});
+
+function renderSearchUsers(query) {
+  const container = document.getElementById('searchedUser-Section');
+  container.innerHTML = '';
+
+  const matches = db.users.filter(u =>
+    u.username !== currentUser.username && u.username.includes(query)
+  );
+
+  if (matches.length === 0) {
+    container.innerHTML = `<p class="muted-text" style="text-align:center;">No other users found yet.</p>`;
+    return;
+  }
+
+  matches.forEach(u => {
+    const isFollowing = currentUser.following.includes(u.username);
+    const row = document.createElement('div');
+    row.className = 'user-row-card';
+    row.innerHTML = `
+      <div class="post-user" onclick="openUserProfile('${u.username}')">
+        <div class="post-avatar">${renderAvatarInner(u)}</div>
+        <div class="post-meta">
+          <strong>@${escapeHTML(u.username)}</strong>
+          <span>${u.followers.length} followers</span>
+        </div>
+      </div>
+      <button type="button" class="${isFollowing ? 'btn-ghost' : 'btn-primary-sm'}" onclick="toggleFollow('${u.username}')">
+        ${isFollowing ? 'Unfollow' : 'Follow'}
+      </button>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function toggleFollow(targetUsername) {
+  if (targetUsername === currentUser.username) return;
+  const me = db.users.find(u => u.username === currentUser.username);
+  const target = db.users.find(u => u.username === targetUsername);
+  if (!me || !target) return;
+
+  const idx = me.following.indexOf(targetUsername);
+  if (idx === -1) {
+    me.following.push(targetUsername);
+    target.followers.push(me.username);
+    showToast(`Following @${targetUsername}. Stories unlocked!`);
+  } else {
+    me.following.splice(idx, 1);
+    target.followers = target.followers.filter(f => f !== me.username);
+    showToast(`Unfollowed @${targetUsername}.`);
+  }
+
+  currentUser = me;
+  saveDB(db);
+  renderSearchUsers(document.getElementById('search-input').value.trim().toLowerCase());
+  renderStories();
+  if (viewedProfileUsername === targetUsername) openUserProfile(targetUsername);
+}
+
+// ================= INBOX AUTOCOMPLETE DROPDOWN & CONFESSIONS =================
+const confessionInput = document.getElementById('confession-target-user');
+const confessionDropdown = document.getElementById('confession-user-dropdown');
+
+function updateConfessionDropdown() {
+  if (!currentUser) return;
+  const q = confessionInput.value.trim().toLowerCase().replace(/^@/, '');
+  const candidates = db.users.filter(u =>
+    u.username !== currentUser.username && (!q || u.username.includes(q))
+  );
+
+  confessionDropdown.innerHTML = '';
+  if (candidates.length === 0) {
+    confessionDropdown.innerHTML = `<div class="dropdown-user-item"><span>No matching user found</span></div>`;
+    confessionDropdown.classList.remove('hidden');
+    return;
+  }
+
+  candidates.forEach(u => {
+    const item = document.createElement('div');
+    item.className = 'dropdown-user-item';
+    item.innerHTML = `<strong>@${escapeHTML(u.username)}</strong><span>Select</span>`;
+    item.onclick = () => {
+      confessionInput.value = u.username;
+      confessionDropdown.classList.add('hidden');
+    };
+    confessionDropdown.appendChild(item);
+  });
+
+  confessionDropdown.classList.remove('hidden');
+}
+
+confessionInput.addEventListener('focus', updateConfessionDropdown);
+confessionInput.addEventListener('input', updateConfessionDropdown);
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.autocomplete-wrapper')) {
+    confessionDropdown.classList.add('hidden');
+  }
+});
+
+document.getElementById('send-confession-btn').addEventListener('click', () => {
+  const targetUsername = confessionInput.value.trim().toLowerCase().replace(/^@/, '');
+  const message = document.getElementById('confession-message').value.trim();
+
+  if (!targetUsername || !message) {
+    showToast('Pick a recipient username from the list and write a confession.');
+    return;
+  }
+
+  const recipient = db.users.find(u => u.username === targetUsername);
+  if (!recipient) {
+    showToast(`Please select a valid user (@${targetUsername} not found).`);
+    return;
+  }
+
+  if (targetUsername === currentUser.username) {
+    showToast('You cannot send an anonymous confession to yourself.');
+    return;
+  }
+
+  db.confessions.unshift({
+    id: 'conf_' + Date.now(),
+    sender: currentUser.username,
+    recipient: targetUsername,
+    message,
+    revealed: false,
+    createdAt: Date.now()
+  });
+
+  saveDB(db);
+  confessionInput.value = '';
+  document.getElementById('confession-message').value = '';
+  confessionDropdown.classList.add('hidden');
+
+  showToast(`Sent anonymously to @${targetUsername}!`);
+});
+
+function renderPrivateInbox() {
+  const listEl = document.getElementById('private-inbox-list');
+  listEl.innerHTML = '';
+
+  const myConfessions = db.confessions.filter(c => c.recipient === currentUser.username);
+
+  if (myConfessions.length === 0) {
+    listEl.innerHTML = `<div class="glass-card" style="text-align:center;"><p class="muted-text">No anonymous confessions in your private inbox yet.</p></div>`;
+    return;
+  }
+
+  myConfessions.forEach(conf => {
+    const card = document.createElement('div');
+    card.className = 'confession-inbox-card';
+    card.innerHTML = `
+      <div class="confession-inbox-banner">
+        <span><i class="fa-solid fa-user-secret"></i> Anonymous Confession</span>
+        <span>${timeAgo(conf.createdAt)}</span>
+      </div>
+      <div class="confession-inbox-body">
+        <p class="confession-quote">"${escapeHTML(conf.message)}"</p>
+        ${
+          conf.revealed
+            ? `<div class="revealed-badge"><i class="fa-solid fa-unlock"></i> Sent by: <strong>@${escapeHTML(conf.sender)}</strong></div>`
+            : `<button type="button" class="btn-gradient full-width" onclick="revealConfessionSender('${conf.id}')">
+                 <i class="fa-solid fa-eye"></i> Reveal Sender (15 Credits)
+               </button>`
+        }
+      </div>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+function revealConfessionSender(confId) {
+  const conf = db.confessions.find(c => c.id === confId && c.recipient === currentUser.username);
+  if (!conf || conf.revealed) return;
+
+  const me = db.users.find(u => u.username === currentUser.username);
+  if (me.credits < 15) {
+    showToast(`Need 15 credits to reveal (you have ${me.credits}).`);
+    return;
+  }
+
+  me.credits -= 15;
+  conf.revealed = true;
+  currentUser = me;
+  saveDB(db);
+  updateHeaderAndWallet();
+  renderPrivateInbox();
+  showToast(`Sender revealed: @${conf.sender} (-15 Credits)`);
+}
+
+// ================= PROFILE & AVATAR =================
+function viewMyProfile(shouldNavigate = true) {
+  viewedProfileUsername = currentUser.username;
+  if (shouldNavigate) navigateTo('account');
+  renderProfilePage(currentUser.username);
+}
+
+function openUserProfile(username) {
+  viewedProfileUsername = username;
+  navigateTo('account');
+  renderProfilePage(username);
+}
+
+function renderProfilePage(username) {
+  const userObj = db.users.find(u => u.username === username);
+  if (!userObj) return;
+
+  const isMe = username === currentUser.username;
+  document.getElementById('profile-header-title').textContent = isMe ? 'My Profile' : `@${username}`;
+  document.getElementById('profile-back-btn').classList.toggle('hidden', isMe);
+  document.getElementById('open-settings-btn').classList.toggle('hidden', !isMe);
+  document.getElementById('change-avatar-label').classList.toggle('hidden', !isMe);
+
+  const followBtn = document.getElementById('profile-follow-btn');
+  if (isMe) {
+    followBtn.classList.add('hidden');
+  } else {
+    followBtn.classList.remove('hidden');
+    const isFollowing = currentUser.following.includes(username);
+    followBtn.textContent = isFollowing ? 'Unfollow' : 'Follow';
+    followBtn.onclick = () => toggleFollow(username);
+  }
+
+  document.getElementById('profile-avatar-display').innerHTML = renderAvatarInner(userObj);
+  document.getElementById('profile-username-display').textContent = `@${userObj.username}`;
+
+  const userPosts = db.posts.filter(p => p.author === username);
+  document.getElementById('profile-posts-count').textContent = userPosts.length;
+  document.getElementById('profile-followers-count').textContent = userObj.followers.length;
+  document.getElementById('profile-following-count').textContent = userObj.following.length;
+
+  renderProfileGrid(userPosts);
+}
+
+function switchProfileTab(tab) {
+  currentProfileTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  const userPosts = db.posts.filter(p => p.author === viewedProfileUsername);
+  renderProfileGrid(userPosts);
+}
+
+function renderProfileGrid(posts) {
+  const grid = document.getElementById('profile-content-grid');
+  grid.innerHTML = '';
+
+  const filtered = currentProfileTab === 'reels'
+    ? posts.filter(p => p.mediaType === 'video')
+    : posts;
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<p class="muted-text" style="grid-column:1/-1; text-align:center; padding:20px;">No ${currentProfileTab} yet.</p>`;
+    return;
+  }
+
+  filtered.forEach(p => {
+    const tile = document.createElement('div');
+    tile.className = 'grid-tile';
+    let thumb = '';
+    if (p.mediaType === 'image') thumb = `<img src="${p.mediaData}">`;
+    else if (p.mediaType === 'video') thumb = `<video src="${p.mediaData}" controls playsinline></video>`;
+    else if (p.mediaType === 'audio') thumb = `<div style="padding:16px; text-align:center;"><i class="fa-solid fa-music fa-2x"></i></div>`;
+
+    tile.innerHTML = `
+      ${thumb}
+      <p style="font-size:0.8rem;">${escapeHTML(p.caption || 'Media')}</p>
+      <span class="muted-text" style="font-size:0.72rem;"><i class="fa-solid fa-heart"></i> ${p.likes.length}</span>
+    `;
+    grid.appendChild(tile);
+  });
+}
+
+document.getElementById('avatar-upload-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !file.type.startsWith('image/')) return;
+  const dataUrl = await readFileAsDataURL(file);
+  const me = db.users.find(u => u.username === currentUser.username);
+  me.avatar = dataUrl;
+  currentUser = me;
+  saveDB(db);
+  renderProfilePage(me.username);
+  updateHeaderAndWallet();
+  showToast('Profile picture updated!');
+});
+
+function openSubPopup() {
+  document.getElementById('sub-popup-modal').classList.remove('hidden');
+}
+
+// ================= HELPERS =================
+function renderAvatarInner(userObj) {
+  if (userObj && userObj.avatar) {
+    return `<img src="${userObj.avatar}" alt="${escapeHTML(userObj.username)}">`;
+  }
+  return (userObj && userObj.username) ? userObj.username.charAt(0).toUpperCase() : '?';
+}
+
+function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function escapeHTML(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function timeAgo(ts) {
+  const sec = Math.floor((Date.now() - ts) / 1000);
+  if (sec < 60) return 'Just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
+}
+
+// Boot
+initPWA();
+initAuthUI();
+pullSnapshotFromSupabase();
+    
+  </script>
+</body>
+</html>
