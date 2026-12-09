@@ -1322,6 +1322,21 @@ body {
 }
   
 
+.vbadge { width:17px; height:17px; vertical-align:-3px; margin-left:3px; display:inline-block; }
+.maint-banner { background:#f5b301; color:#111; font-weight:700; text-align:center; font-size:.85rem; padding:8px 12px; }
+.maint-banner.hidden { display:none; }
+.ngl-modal { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; padding:20px; }
+.ngl-modal-box { width:100%; max-width:380px; background:var(--surface-elevated,#1b1b25); border:1px solid var(--border); border-radius:20px; padding:20px; }
+.ngl-modal-box h3 { margin:0 0 8px; }
+.ngl-modal-box p { color:var(--text-muted); margin:0 0 12px; font-size:.92rem; }
+.ngl-modal-box textarea, .ngl-modal-box select, .field-in { width:100%; background:rgba(255,255,255,.06); color:inherit; border:1px solid var(--border); border-radius:12px; padding:11px; font:inherit; margin-bottom:12px; }
+.ngl-modal-actions { display:flex; gap:8px; justify-content:flex-end; }
+.notice-card { background:var(--surface-elevated); border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:12px; }
+.notice-tag { display:inline-block; font-size:.72rem; font-weight:800; padding:3px 10px; border-radius:999px; background:#f5b301; color:#111; margin-bottom:8px; }
+.notice-tag.red { background:#ff4d5e; color:#fff; }
+.notice-card small { color:var(--text-muted); display:block; margin-top:6px; }
+.sub-card { margin-top:14px; }
+.sub-card h4 { margin:0 0 6px; }
 .msg-pill { position:relative; }
 .msg-badge { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#ff2a85; color:#fff; font-size:.7rem; font-weight:800; display:flex; align-items:center; justify-content:center; }
 .msg-badge.hidden { display:none; }
@@ -1425,6 +1440,7 @@ body {
         </button>
       </div>
     </header>
+    <div id="maint-banner" class="maint-banner hidden"><i class="fa-solid fa-screwdriver-wrench"></i> The website is under maintenance</div>
 
     <main class="app-content">
 
@@ -1584,12 +1600,16 @@ body {
             <span><i class="fa-solid fa-file-contract"></i> Privacy & Policy</span>
             <i class="fa-solid fa-chevron-right"></i>
           </button>
-          <button type="button" class="settings-item" onclick="navigateTo('subscription')">
+          <button type="button" class="settings-item" id="set-subscription" onclick="navigateTo('subscription')">
             <span><i class="fa-solid fa-crown"></i> Subscription (Plus)</span>
             <i class="fa-solid fa-chevron-right"></i>
           </button>
-          <button type="button" class="settings-item" onclick="navigateTo('credits')">
+          <button type="button" class="settings-item" id="set-credits" onclick="navigateTo('credits')">
             <span><i class="fa-solid fa-coins"></i> Credits & Rewards</span>
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <button type="button" class="settings-item hidden" id="set-system" onclick="navigateTo('systemControl')">
+            <span><i class="fa-solid fa-sliders"></i> System control</span>
             <i class="fa-solid fa-chevron-right"></i>
           </button>
           <button type="button" class="settings-item danger" onclick="logoutUser()">
@@ -1622,6 +1642,48 @@ body {
               Show Password
             </button>
           </div>
+        </div>
+
+        <div id="recovery-wrap">
+          <div class="glass-card sub-card">
+            <h4>Account recovery</h4>
+            <p class="muted-text" id="pw-limit-note">You can change your password once every 7 days.</p>
+            <input type="password" id="rec-cur-pw" class="field-in" placeholder="Current password" autocomplete="current-password">
+            <input type="password" id="rec-new-pw" class="field-in" placeholder="New password" autocomplete="new-password">
+            <button type="button" class="btn-primary-sm" id="rec-pw-btn" onclick="changePassword()">Change password</button>
+            <hr class="divider">
+            <p class="muted-text">Change your username any time.</p>
+            <input type="text" id="rec-new-user" class="field-in" placeholder="New username" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <input type="password" id="rec-user-pw" class="field-in" placeholder="Current password" autocomplete="current-password">
+            <button type="button" class="btn-primary-sm" id="rec-user-btn" onclick="changeUsername()">Change username</button>
+          </div>
+          <div class="glass-card sub-card">
+            <h4 style="color:#ff5a6e">Delete account</h4>
+            <p class="muted-text">This permanently deletes your account and data. Type your username to confirm.</p>
+            <input type="text" id="del-confirm" class="field-in" placeholder="Type your username" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <button type="button" class="btn-primary-sm" id="del-btn" style="background:#d62839" onclick="deleteMyAccount()">Delete account</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="systemControl" class="page">
+        <div class="account-topbar">
+          <button type="button" class="icon-btn" onclick="navigateTo('settings')"><i class="fa-solid fa-arrow-left"></i></button>
+          <h2>System control</h2>
+          <div style="width:36px"></div>
+        </div>
+        <div class="glass-card sub-card">
+          <h4>Set video limit for today</h4>
+          <p class="muted-text" id="vl-status"></p>
+          <input type="number" id="vl-max" class="field-in" min="0" placeholder="How many videos can be posted">
+          <input type="number" id="vl-hours" class="field-in" min="1" placeholder="For how long (hours)">
+          <button type="button" class="btn-primary-sm" onclick="saveVideoLimit()">Confirm</button>
+          <button type="button" class="btn-primary-sm" style="background:#333" onclick="saveVideoLimit(true)">Remove limit</button>
+        </div>
+        <div class="glass-card sub-card">
+          <h4>System maintenance</h4>
+          <p class="muted-text">Put website under maintenance?</p>
+          <button type="button" class="btn-primary-sm" id="maint-btn" onclick="toggleMaintenance()">Suspend</button>
         </div>
       </section>
 
@@ -1880,7 +1942,7 @@ function saveLocalDB() {
 }
 
 async function fetchUsersSafe() {
-  const cols = "username,avatar,credits,created_at";
+  const cols = "username,avatar,credits,created_at,suspended_until,suspend_reason,password_changed_at";
   let res = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select(cols);
   if (res.error) res = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select("*");
   return res;
@@ -2204,6 +2266,7 @@ document.getElementById("signin-form").addEventListener("submit", async (e) => {
 
   const user = await verifyLogin(uname, pass);
   if (!user) return;
+  if (isSuspended(user)) { showSuspendedModal(user); return; }
   localStorage.setItem("ngl_pw_" + user.username, pass);
 
   const deviceAccounts = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]");
@@ -2215,7 +2278,7 @@ document.getElementById("signin-form").addEventListener("submit", async (e) => {
   loginSuccess(user);
 });
 
-function loginSuccess(user) {
+function loginSuccessInner(user) {
   currentUser = user;
   localStorage.setItem(NGL_CONFIG.ACTIVE_USER_KEY, user.username);
   document.getElementById("auth-overlay").classList.add("hidden");
@@ -2243,10 +2306,12 @@ async function navigateTo(pageId) {
   });
 
   await syncFromSupabase();
+  await loadExtras();
   if (currentUser) {
     currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
   }
   updateHeaderAndWallet();
+  applyAdminUI();
 
   if (pageId === "home") {
     renderStories();
@@ -2258,11 +2323,253 @@ async function navigateTo(pageId) {
     showChatView();
     await loadMessages();
     renderChatList();
+  } else if (pageId === "systemControl") {
+    renderSystemControl();
+  } else if (pageId === "settingsAccount") {
+    renderRecoveryNote();
   } else if (pageId === "notificationConfession") {
     renderPrivateInbox();
   } else if (pageId === "account") {
     renderProfilePage(viewedProfileUsername || currentUser.username);
   }
+}
+
+const ADMIN_USERNAME = "instantngl";
+const isAdmin = u => u === ADMIN_USERNAME;
+const VERIFIED_SVG = '<svg class="vbadge" viewBox="0 0 24 24" aria-label="Verified"><path fill="#f5b301" d="M12 1.5l2.6 1.9 3.2-.1 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.1L12 22.5l-2.6-1.9-3.2.1-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.1z"/><path d="M8 12.4l2.8 2.8 5.6-5.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const vb = u => isAdmin(u) ? VERIFIED_SVG : "";
+let sysSettings = { maintenance: { on: false }, video_limit: {} };
+let myNotices = [];
+const isSuspended = u => !!(u && u.suspended_until && new Date(u.suspended_until) > new Date());
+
+function loginSuccess(u) {
+  const fresh = db.users.find(x => x.username === u.username) || u;
+  if (isSuspended(fresh)) { showSuspendedModal(fresh); return; }
+  loginSuccessInner(u);
+}
+
+function showSuspendedModal(u) {
+  const perm = new Date(u.suspended_until).getFullYear() >= 2090;
+  showModal({ title: "Account suspended", text: `@${u.username} is suspended ${perm ? "permanently" : "until " + new Date(u.suspended_until).toLocaleString()}.${u.suspend_reason ? " Reason: " + u.suspend_reason : ""}`, confirmText: "OK" });
+}
+
+function showModal({ title, text, placeholder, options, confirmText = "OK", cancelText, onConfirm }) {
+  const o = document.createElement("div");
+  o.className = "ngl-modal";
+  o.innerHTML = `<div class="ngl-modal-box"><h3>${escapeHTML(title)}</h3>${text ? `<p>${escapeHTML(text)}</p>` : ""}
+    ${placeholder !== undefined ? `<textarea id="m-input" rows="3" placeholder="${escapeHTML(placeholder)}"></textarea>` : ""}
+    ${options ? `<select id="m-select">${options.map(x => `<option value="${x.v}">${escapeHTML(x.t)}</option>`).join("")}</select>` : ""}
+    <div class="ngl-modal-actions">${cancelText ? `<button type="button" class="btn-primary-sm" style="background:#333" id="m-cancel">${cancelText}</button>` : ""}
+    <button type="button" class="btn-primary-sm" id="m-ok">${confirmText}</button></div></div>`;
+  document.body.appendChild(o);
+  const close = () => o.remove();
+  const cancel = o.querySelector("#m-cancel");
+  if (cancel) cancel.onclick = close;
+  o.querySelector("#m-ok").onclick = async (ev) => {
+    const input = o.querySelector("#m-input");
+    const v = input ? input.value.trim() : undefined;
+    if (input && !v) { showToast("Please type something first."); return; }
+    const sel = o.querySelector("#m-select");
+    const btn = ev.currentTarget;
+    btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+    try { if (onConfirm) await onConfirm(v, sel ? sel.value : undefined); } finally { close(); }
+  };
+}
+
+async function loadExtras() {
+  if (!supabaseClient || !currentUser) return;
+  try {
+    const [st, nt] = await Promise.all([
+      supabaseClient.from("system_settings").select("*"),
+      supabaseClient.from("notices").select("*").eq("username", currentUser.username).order("created_at", { ascending: false }).limit(50)
+    ]);
+    if (st.data) st.data.forEach(r => { sysSettings[r.key] = r.value || {}; });
+    if (nt.data) myNotices = nt.data;
+  } catch (_) { return; }
+  applySystemState();
+  const me = db.users.find(u => u.username === currentUser.username);
+  if (me && isSuspended(me)) { showSuspendedModal(me); logoutUser(); }
+}
+
+function applySystemState() {
+  const m = sysSettings.maintenance || {};
+  document.getElementById("maint-banner").classList.toggle("hidden", !m.on);
+  if (m.on && currentUser && !isAdmin(currentUser.username) && localStorage.getItem("ngl_maint_seen") !== m.at) {
+    localStorage.setItem("ngl_maint_seen", m.at || "1");
+    showModal({ title: "Maintenance", text: "The website is put under maintenance!", confirmText: "Ok" });
+  }
+}
+
+function applyAdminUI() {
+  const a = !!currentUser && isAdmin(currentUser.username);
+  ["set-subscription", "set-credits"].forEach(id => document.getElementById(id).classList.toggle("hidden", a));
+  document.getElementById("set-system").classList.toggle("hidden", !a);
+  document.getElementById("recovery-wrap").classList.toggle("hidden", a);
+}
+
+function mediaBlock(type) {
+  if (!type || !currentUser || isAdmin(currentUser.username)) return "";
+  if (sysSettings.maintenance && sysSettings.maintenance.on && type !== "text") return "Website is under maintenance: text posts only.";
+  const l = sysSettings.video_limit;
+  if (type === "video" && l && l.max != null && l.start) {
+    const start = +new Date(l.start);
+    if (Date.now() < start + l.hours * 3600000) {
+      const used = db.posts.filter(p => p.media_type === "video" && +new Date(p.created_at) >= start).length;
+      if (used >= l.max) return "Video limit reached for now. Please try again later.";
+    }
+  }
+  return "";
+}
+
+async function saveSetting(key, value) {
+  const { error } = await supabaseClient.from("system_settings").upsert({ key, value, updated_at: new Date().toISOString() });
+  if (error) { showToast("Could not save: " + error.message); return false; }
+  sysSettings[key] = value;
+  return true;
+}
+
+function renderSystemControl() {
+  const l = sysSettings.video_limit || {};
+  const active = l.max != null && l.start && Date.now() < +new Date(l.start) + l.hours * 3600000;
+  document.getElementById("vl-status").textContent = active ? `Active: ${l.max} video(s) for ${l.hours} hour(s).` : "No video limit is active.";
+  const on = !!(sysSettings.maintenance && sysSettings.maintenance.on);
+  document.getElementById("maint-btn").textContent = on ? "Unsuspend" : "Suspend";
+}
+
+async function saveVideoLimit(remove) {
+  const max = parseInt(document.getElementById("vl-max").value, 10);
+  const hours = parseFloat(document.getElementById("vl-hours").value);
+  if (!remove && (isNaN(max) || max < 0 || !(hours > 0))) { showToast("Enter how many videos and for how many hours."); return; }
+  const ok = await saveSetting("video_limit", remove ? {} : { max, hours, start: new Date().toISOString() });
+  if (ok) { renderSystemControl(); showToast(remove ? "Video limit removed" : "Video limit saved"); }
+}
+
+async function toggleMaintenance() {
+  const on = !(sysSettings.maintenance && sysSettings.maintenance.on);
+  const ok = await saveSetting("maintenance", { on, at: new Date().toISOString() });
+  if (ok) { renderSystemControl(); applySystemState(); showToast(on ? "Maintenance started" : "Maintenance ended"); }
+}
+
+async function sendNotice(username, kind, message) {
+  const row = { id: crypto.randomUUID ? crypto.randomUUID() : "n_" + Date.now(), username, kind, message, created_at: new Date().toISOString() };
+  const { error } = await supabaseClient.from("notices").insert(row);
+  if (error) { showToast("Could not send: " + error.message); return false; }
+  return true;
+}
+
+function adminUserMenu(username) {
+  showModal({ title: "User settings", text: "@" + username, options: [{ v: "warn", t: "Send warning" }, { v: "suspend", t: "Suspend user" }], confirmText: "Continue", cancelText: "Cancel",
+    onConfirm: (_, sel) => { sel === "warn" ? askWarning(username) : askSuspend(username); } });
+}
+
+function askWarning(username) {
+  showModal({ title: "Send warning?", placeholder: "Write the warning…", confirmText: "Send warning", cancelText: "Cancel",
+    onConfirm: async (text) => { if (await sendNotice(username, "warning", text)) showToast("Warning sent to @" + username); } });
+}
+
+function askSuspend(username) {
+  showModal({ title: "Suspend user?", placeholder: "Reason for suspension…", confirmText: "Suspend user", cancelText: "Cancel",
+    options: [{ v: "24", t: "1 day" }, { v: "72", t: "3 days" }, { v: "168", t: "7 days" }, { v: "720", t: "30 days" }, { v: "0", t: "Permanent" }],
+    onConfirm: async (reason, hours) => {
+      const h = parseInt(hours, 10);
+      const until = h === 0 ? new Date("2100-01-01") : new Date(Date.now() + h * 3600000);
+      const { error } = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update({ suspended_until: until.toISOString(), suspend_reason: reason }).eq("username", username);
+      if (error) { showToast("Could not suspend: " + error.message); return; }
+      const u = db.users.find(x => x.username === username);
+      if (u) { u.suspended_until = until.toISOString(); u.suspend_reason = reason; }
+      await sendNotice(username, "suspension", `Your account is suspended ${h === 0 ? "permanently" : "until " + until.toLocaleString()}. Reason: ${reason}`);
+      showToast("@" + username + " suspended");
+    } });
+}
+
+function adminDeletePost(postId) {
+  const post = db.posts.find(p => p.id === postId);
+  if (!post || !isAdmin(currentUser.username)) return;
+  showModal({ title: "Send notice", text: "Tell @" + post.author_username + " why this video is being deleted.", placeholder: "Write the notice…", confirmText: "Delete video", cancelText: "Cancel",
+    onConfirm: async (text) => {
+      const { error } = await supabaseClient.from(NGL_CONFIG.POSTS_TABLE).delete().eq("id", postId);
+      if (error) { showToast("Delete failed: " + error.message); return; }
+      supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).delete().eq("post_id", postId).then(() => {});
+      supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).delete().eq("post_id", postId).then(() => {});
+      await sendNotice(post.author_username, "notice", "Your video was removed by the admin. " + text);
+      db.posts = db.posts.filter(p => p.id !== postId);
+      saveLocalDB();
+      const card = document.querySelector(`[data-post-id="${postId}"]`);
+      if (card) card.remove();
+      showToast("Video deleted and notice sent");
+    } });
+}
+
+function renderRecoveryNote() {
+  const me = db.users.find(u => u.username === currentUser.username) || currentUser;
+  const note = document.getElementById("pw-limit-note");
+  const next = me.password_changed_at ? new Date(+new Date(me.password_changed_at) + 7 * 86400000) : null;
+  note.textContent = next && next > new Date() ? "You can change your password again on " + next.toLocaleDateString() + "." : "You can change your password once every 7 days.";
+}
+
+async function accountRpc(name, args) {
+  const { data, error } = await supabaseClient.rpc(name, args);
+  if (error) { showToast("Error: " + error.message + " (run admin-update.sql)"); return null; }
+  return data;
+}
+
+async function changePassword() {
+  const me = currentUser.username;
+  const cur = cleanPassword(document.getElementById("rec-cur-pw").value);
+  const nw = cleanPassword(document.getElementById("rec-new-pw").value);
+  if (!cur || nw.length < 4) { showToast("Enter your current password and a new one (4+ characters)."); return; }
+  const btn = document.getElementById("rec-pw-btn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Saving';
+  const r = await accountRpc("app_change_password", { p_username: me, p_old_hash: await hashPassword(me, cur), p_old_plain: cur, p_new_hash: await hashPassword(me, nw) });
+  btn.disabled = false; btn.textContent = "Change password";
+  if (!r) return;
+  showToast(r.msg);
+  if (r.ok) {
+    localStorage.setItem("ngl_pw_" + me, nw);
+    const u = db.users.find(x => x.username === me); if (u) u.password_changed_at = new Date().toISOString();
+    document.getElementById("rec-cur-pw").value = ""; document.getElementById("rec-new-pw").value = "";
+    renderRecoveryNote();
+  }
+}
+
+async function changeUsername() {
+  const me = currentUser.username;
+  const nu = cleanUsername(document.getElementById("rec-new-user").value);
+  const pw = cleanPassword(document.getElementById("rec-user-pw").value);
+  if (nu.length < 3 || !pw) { showToast("Enter a new username (3+ characters) and your current password."); return; }
+  if (nu === me) { showToast("That is already your username."); return; }
+  const btn = document.getElementById("rec-user-btn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Saving';
+  const r = await accountRpc("app_change_username", { p_old: me, p_new: nu, p_old_hash: await hashPassword(me, pw), p_old_plain: pw, p_new_hash: await hashPassword(nu, pw) });
+  btn.disabled = false; btn.textContent = "Change username";
+  if (!r) return;
+  if (!r.ok) { showToast(r.msg); return; }
+  localStorage.setItem("ngl_pw_" + nu, pw);
+  localStorage.removeItem("ngl_pw_" + me);
+  localStorage.setItem(NGL_CONFIG.ACTIVE_USER_KEY, nu);
+  const list = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]").map(x => x === me ? nu : x);
+  localStorage.setItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY, JSON.stringify(list));
+  localStorage.removeItem(NGL_CONFIG.STORAGE_KEY);
+  showToast("Username changed to @" + nu);
+  setTimeout(() => location.reload(), 800);
+}
+
+async function deleteMyAccount() {
+  const me = currentUser.username;
+  if (document.getElementById("del-confirm").value.trim().toLowerCase() !== me) { showToast("Type your exact username to confirm."); return; }
+  if (!confirm("Permanently delete @" + me + "? This cannot be undone.")) return;
+  const btn = document.getElementById("del-btn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Deleting';
+  const r = await accountRpc("app_delete_account", { p_username: me });
+  btn.disabled = false; btn.textContent = "Delete account";
+  if (!r) return;
+  if (!r.ok) { showToast(r.msg); return; }
+  const list = JSON.parse(localStorage.getItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY) || "[]").filter(x => x !== me);
+  localStorage.setItem(NGL_CONFIG.DEVICE_ACCOUNTS_KEY, JSON.stringify(list));
+  localStorage.removeItem("ngl_pw_" + me);
+  db.users = db.users.filter(u => u.username !== me);
+  logoutUser();
+  showToast("Your account was deleted.");
 }
 
 let chatMsgs = [], activeChat = null, chatChannel = null, chatTimer = null;
@@ -2271,11 +2578,22 @@ const chatOnPage = () => document.getElementById("messages").classList.contains(
 async function loadMessages() {
   if (!supabaseClient || !currentUser) return;
   const me = currentUser.username;
-  const { data, error } = await supabaseClient.from("messages").select("*")
-    .or(`sender_username.eq.${me},recipient_username.eq.${me}`)
-    .order("created_at", { ascending: false }).limit(500);
+  const settled = chatMsgs.filter(m => !m._pending);
+  let q = supabaseClient.from("messages").select("*").or(`sender_username.eq.${me},recipient_username.eq.${me}`);
+  if (settled.length) {
+    // after the first load, only ask for recent messages (saves data)
+    const since = new Date(new Date(settled[settled.length - 1].created_at).getTime() - 60000).toISOString();
+    q = q.gt("created_at", since).order("created_at", { ascending: true }).limit(200);
+  } else {
+    q = q.order("created_at", { ascending: false }).limit(300);
+  }
+  const { data, error } = await q;
   if (error) { console.warn("Messages:", error.message); return; }
-  chatMsgs = data.reverse().concat(chatMsgs.filter(m => m._pending));
+  if (settled.length) {
+    data.forEach(m => { if (!chatMsgs.some(x => x.id === m.id)) chatMsgs.push(m); });
+  } else {
+    chatMsgs = data.reverse().concat(chatMsgs.filter(m => m._pending));
+  }
   updateMsgBadge();
   if (chatOnPage()) { activeChat ? renderThread() : renderChatList(); }
 }
@@ -2288,6 +2606,7 @@ function updateMsgBadge() {
 }
 
 function startChat() {
+  loadExtras();
   loadMessages();
   if (supabaseClient && !chatChannel) {
     chatChannel = supabaseClient.channel("ngl-messages")
@@ -2301,13 +2620,13 @@ function startChat() {
       }).subscribe();
   }
   clearInterval(chatTimer);
-  chatTimer = setInterval(() => { if (!document.hidden && currentUser) loadMessages(); }, 15000);
+  chatTimer = setInterval(() => { if (!document.hidden && currentUser) loadMessages(); }, 45000);
 }
 
 function showChatView() {
   document.getElementById("chat-list-view").classList.toggle("hidden", !!activeChat);
   document.getElementById("chat-thread-view").classList.toggle("hidden", !activeChat);
-  document.getElementById("chat-title").textContent = activeChat ? "@" + activeChat : "Messages";
+  document.getElementById("chat-title").innerHTML = activeChat ? "@" + escapeHTML(activeChat) + vb(activeChat) : "Messages";
 }
 
 function chatBack() {
@@ -2339,7 +2658,7 @@ function renderChatList() {
     const preview = c ? (c.last.sender_username === me ? "You: " : "") + c.last.body : "Tap to say hi";
     return `<div class="chat-row" onclick="openChat('${n}')">
       <div class="profile-avatar">${renderAvatarInner(u)}</div>
-      <div class="chat-meta ${c && c.unread ? "unread" : ""}"><strong>@${escapeHTML(n)}</strong><span>${escapeHTML(preview)}</span></div>
+      <div class="chat-meta ${c && c.unread ? "unread" : ""}"><strong>@${escapeHTML(n)}${vb(n)}</strong><span>${escapeHTML(preview)}</span></div>
       ${c && c.unread ? '<span class="chat-dot"></span>' : ""}</div>`;
   }).join("");
 }
@@ -2495,6 +2814,7 @@ document.getElementById("publish-story-btn").addEventListener("click", async () 
       return;
     }
     mediaType = file.type.startsWith("image/") ? "image" : "video";
+    { const blocked = mediaBlock(mediaType); if (blocked) { showToast(blocked); return; } }
     if (mediaType === "video" && file.size > MAX_MEDIA_BYTES) {
       showToast("Video is too big (max 8 MB). Please pick a shorter clip.");
       return;
@@ -2698,6 +3018,7 @@ async function doSubmitPost() {
       showToast("Invalid file type.");
       return;
     }
+    { const blocked = mediaBlock(mediaType); if (blocked) { showToast(blocked); return; } }
     if (mediaType !== "image" && file.size > MAX_MEDIA_BYTES) {
       showToast("File is too big (max 8 MB). Please pick a smaller one.");
       return;
@@ -2789,7 +3110,7 @@ function buildPostCard(post) {
     }
 
     const commentsHTML = commentsForPost.map(c => `
-      <div class="comment-item ${c._pending ? "pending" : ""}"><strong>@${escapeHTML(c.author_username)}</strong> ${escapeHTML(c.comment_text)} ${c._pending ? '<span class="spin"></span>' : ""}</div>
+      <div class="comment-item ${c._pending ? "pending" : ""}"><strong>@${escapeHTML(c.author_username)}${vb(c.author_username)}</strong> ${escapeHTML(c.comment_text)} ${c._pending ? '<span class="spin"></span>' : ""}</div>
     `).join("");
 
     const card = document.createElement("article");
@@ -2801,7 +3122,7 @@ function buildPostCard(post) {
         <div class="post-user" onclick="openUserProfile('${escapeHTML(post.author_username)}')">
           <div class="post-avatar">${renderAvatarInner(authorObj)}</div>
           <div class="post-meta">
-            <strong>@${escapeHTML(post.author_username)}</strong>
+            <strong>@${escapeHTML(post.author_username)}${vb(post.author_username)}</strong>
             <span>${timeAgo(new Date(post.created_at).getTime())}</span>
           </div>
         </div>
@@ -2812,7 +3133,8 @@ function buildPostCard(post) {
             ${isOwner
               ? `<button type="button" onclick="startEditPost('${post.id}')"><i class="fa-regular fa-pen-to-square"></i> Edit</button>
                  <button type="button" class="danger" onclick="deletePost('${post.id}')"><i class="fa-regular fa-trash-can"></i> Delete</button>`
-              : `<button type="button" onclick="sharePost('${post.id}')"><i class="fa-solid fa-share-nodes"></i> Share</button>`}
+              : `<button type="button" onclick="sharePost('${post.id}')"><i class="fa-solid fa-share-nodes"></i> Share</button>
+                 ${isAdmin(currentUser.username) && post.media_type === "video" ? `<button type="button" class="danger" onclick="adminDeletePost('${post.id}')"><i class="fa-regular fa-trash-can"></i> Delete video</button>` : ""}`}
           </div>
         </div>
       </div>
@@ -3147,7 +3469,15 @@ function renderPrivateInbox() {
 
   const myConfessions = db.confessions.filter(c => c.recipient_username === currentUser.username);
 
-  if (myConfessions.length === 0) {
+  myNotices.forEach(n => {
+    const tag = n.kind === "suspension" ? '<span class="notice-tag red">Suspension</span>' : n.kind === "warning" ? '<span class="notice-tag">Warning</span>' : '<span class="notice-tag">Notice</span>';
+    const el = document.createElement("div");
+    el.className = "notice-card";
+    el.innerHTML = `${tag}<p style="margin:0">${escapeHTML(n.message)}</p><small>${timeAgo(new Date(n.created_at).getTime())}</small>`;
+    listEl.appendChild(el);
+  });
+
+  if (myConfessions.length === 0 && myNotices.length === 0) {
     listEl.innerHTML = `<div class="glass-card" style="text-align:center;"><p class="muted-text">No anonymous confessions in your inbox yet.</p></div>`;
     return;
   }
@@ -3216,7 +3546,9 @@ function renderProfilePage(username) {
   const isMe = username === currentUser.username;
   document.getElementById("profile-header-title").textContent = isMe ? "My Profile" : `@${username}`;
   document.getElementById("profile-back-btn").classList.toggle("hidden", isMe);
-  document.getElementById("open-settings-btn").classList.toggle("hidden", !isMe);
+  const gear = document.getElementById("open-settings-btn");
+  gear.classList.toggle("hidden", !(isMe || (isAdmin(currentUser.username) && !isAdmin(username))));
+  gear.onclick = isMe ? () => navigateTo("settings") : () => adminUserMenu(username);
   document.getElementById("change-avatar-label").classList.toggle("hidden", !isMe);
 
   const followBtn = document.getElementById("profile-follow-btn");
@@ -3230,7 +3562,7 @@ function renderProfilePage(username) {
   }
 
   document.getElementById("profile-avatar-display").innerHTML = renderAvatarInner(userObj);
-  document.getElementById("profile-username-display").textContent = `@${userObj.username}`;
+  document.getElementById("profile-username-display").innerHTML = `@${escapeHTML(userObj.username)}${vb(userObj.username)}`;
 
   const userPosts = db.posts.filter(p => p.author_username === username);
   document.getElementById("profile-posts-count").textContent = userPosts.length;
@@ -3356,7 +3688,7 @@ function timeAgo(ts) {
   initAuthUI();                // show the app right away from the saved copy
   syncFromSupabase();          // refresh in the background
   clearInterval(pollTimer);
-  pollTimer = setInterval(() => { if (!document.hidden) syncFromSupabase(); }, NGL_CONFIG.POLL_INTERVAL_MS);
+  pollTimer = setInterval(() => { if (!document.hidden) { syncFromSupabase(); loadExtras(); } }, NGL_CONFIG.POLL_INTERVAL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncFromSupabase(); });
 })();
     
