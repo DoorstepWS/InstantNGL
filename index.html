@@ -1876,7 +1876,7 @@ const NGL_CONFIG = Object.freeze({
   STORY_VIEWS_TABLE: "story_views",
   STORY_LIKES_TABLE: "story_likes",
   CONFESSIONS_TABLE: "confessions",
-  POLL_INTERVAL_MS: 120000,
+  POLL_INTERVAL_MS: 300000,
   ONE_ACCOUNT_PER_DEVICE: false,
   APP_NAME: "Instant NGL",
   APP_SHORT_NAME: "Instant NGL"
@@ -1964,7 +1964,9 @@ function stripPassword(u) {
   return c;
 }
 
+let lastSyncAt = 0;
 async function syncFromSupabase() {
+  lastSyncAt = Date.now();
   loadLocalDB();
   if (!supabaseClient) return;
 
@@ -1982,10 +1984,10 @@ async function syncFromSupabase() {
     ] = await Promise.all([
       fetchUsersSafe(),
       supabaseClient.from(NGL_CONFIG.FOLLOWS_TABLE).select("*"),
-      supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("*").order("created_at", { ascending: false }).limit(40),
+      supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("*").order("created_at", { ascending: false }).limit(20),
       supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).select("*"),
       supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).select("*").order("created_at", { ascending: true }),
-      supabaseClient.from(NGL_CONFIG.STORIES_TABLE).select("*").order("created_at", { ascending: false }).limit(30),
+      supabaseClient.from(NGL_CONFIG.STORIES_TABLE).select("*").order("created_at", { ascending: false }).limit(15),
       supabaseClient.from(NGL_CONFIG.STORY_VIEWS_TABLE).select("*"),
       supabaseClient.from(NGL_CONFIG.STORY_LIKES_TABLE).select("*"),
       supabaseClient.from(NGL_CONFIG.CONFESSIONS_TABLE).select("*").order("created_at", { ascending: false }).limit(100)
@@ -2305,8 +2307,7 @@ async function navigateTo(pageId) {
     btn.classList.toggle("active", btn.dataset.target === pageId);
   });
 
-  await syncFromSupabase();
-  await loadExtras();
+  if (Date.now() - lastSyncAt > 120000) { await syncFromSupabase(); await loadExtras(); }
   if (currentUser) {
     currentUser = db.users.find(u => u.username === currentUser.username) || currentUser;
   }
@@ -3689,7 +3690,7 @@ function timeAgo(ts) {
   syncFromSupabase();          // refresh in the background
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { if (!document.hidden) { syncFromSupabase(); loadExtras(); } }, NGL_CONFIG.POLL_INTERVAL_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) syncFromSupabase(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser && Date.now() - lastSyncAt > 120000) syncFromSupabase(); });
 })();
     
   </script>
