@@ -1456,6 +1456,9 @@ body {
           </div>
         </div>
 
+        <div style="text-align:center; margin:4px 0 10px;">
+          <button type="button" class="btn-primary-sm" id="refresh-feed-btn" onclick="refreshFeedNow()"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        </div>
         <div id="feed-container" class="feed-container"></div>
       </section>
 
@@ -1964,6 +1967,8 @@ function stripPassword(u) {
   return c;
 }
 
+const PAGE_SIZE = 20;
+let hasMorePosts = true;
 let lastSyncAt = 0;
 async function syncFromSupabase() {
   lastSyncAt = Date.now();
@@ -1984,7 +1989,7 @@ async function syncFromSupabase() {
     ] = await Promise.all([
       fetchUsersSafe(),
       supabaseClient.from(NGL_CONFIG.FOLLOWS_TABLE).select("*"),
-      supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("*").order("created_at", { ascending: false }).limit(20),
+      supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("id,author_username,caption,media_type,media_data,created_at").order("created_at", { ascending: false }).limit(PAGE_SIZE),
       supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).select("*"),
       supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).select("*").order("created_at", { ascending: true }),
       supabaseClient.from(NGL_CONFIG.STORIES_TABLE).select("*").order("created_at", { ascending: false }).limit(15),
@@ -1999,7 +2004,14 @@ async function syncFromSupabase() {
       if (currentUser && !db.users.some(u => u.username === currentUser.username)) db.users.push(currentUser);
     }
     if (!followsRes.error && followsRes.data) db.follows = followsRes.data;
-    if (!postsRes.error && postsRes.data) db.posts = postsRes.data;
+    if (!postsRes.error && postsRes.data) {
+      const fresh = postsRes.data;
+      const oldest = fresh.length ? fresh[fresh.length - 1].created_at : null;
+      // keep posts the user already loaded with "Load more" (older than the newest page)
+      const kept = oldest ? db.posts.filter(p => p.created_at < oldest && !fresh.some(f => f.id === p.id)) : [];
+      db.posts = fresh.concat(kept);
+      if (fresh.length < PAGE_SIZE && !kept.length) hasMorePosts = false;
+    }
     if (!likesRes.error && likesRes.data) db.postLikes = likesRes.data;
     if (!commentsRes.error && commentsRes.data) db.postComments = commentsRes.data;
     if (!storiesRes.error && storiesRes.data) db.stories = storiesRes.data;
@@ -2606,7 +2618,23 @@ function updateMsgBadge() {
   b.classList.toggle("hidden", n === 0);
 }
 
+let postsChannel = null;
+function startPostsRealtime() {
+  if (!supabaseClient || postsChannel) return;
+  postsChannel = supabaseClient.channel("ngl-posts")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts" }, payload => {
+      const p = payload.new;
+      if (!currentUser || db.posts.some(x => x.id === p.id)) return;
+      db.posts.unshift({ id: p.id, author_username: p.author_username, caption: p.caption, media_type: p.media_type, media_data: p.media_data, created_at: p.created_at });
+      const feed = document.getElementById("feed-container");
+      if (feed && document.getElementById("home").classList.contains("active")) {
+        if (db.posts.length === 1) renderFeed(); else feed.insertBefore(buildPostCard(db.posts[0]), feed.firstChild);
+      }
+    }).subscribe();
+}
+
 function startChat() {
+  startPostsRealtime();
   loadExtras();
   loadMessages();
   if (supabaseClient && !chatChannel) {
@@ -3092,6 +3120,46 @@ function renderFeed() {
   }
 
   db.posts.forEach(post => feed.appendChild(buildPostCard(post)));
+  if (hasMorePosts) {
+    const more = document.createElement("div");
+    more.style.cssText = "text-align:center; padding:12px 0 24px;";
+    more.innerHTML = '<button type="button" class="btn-primary-sm" id="load-more-btn" onclick="loadMorePosts()">Load more</button>';
+    feed.appendChild(more);
+  }
+}
+
+async function loadMorePosts() {
+  const btn = document.getElementById("load-more-btn");
+  const last = db.posts[db.posts.length - 1];
+  if (!btn || !last || !supabaseClient) return;
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Loading';
+  const { data, error } = await supabaseClient.from(NGL_CONFIG.POSTS_TABLE)
+    .select("id,author_username,caption,media_type,media_data,created_at")
+    .lt("created_at", last.created_at).order("created_at", { ascending: false }).limit(PAGE_SIZE);
+  if (error) { btn.disabled = false; btn.textContent = "Load more"; showToast("Could not load: " + error.message); return; }
+  const have = new Set(db.posts.map(p => p.id));
+  const add = data.filter(p => !have.has(p.id));
+  db.posts = db.posts.concat(add);
+  if (data.length < PAGE_SIZE) hasMorePosts = false;
+  // likes/comments only for the posts just loaded
+  if (add.length) {
+    const ids = add.map(p => p.id);
+    const [lk, cm] = await Promise.all([
+      supabaseClient.from(NGL_CONFIG.POST_LIKES_TABLE).select("*").in("post_id", ids),
+      supabaseClient.from(NGL_CONFIG.POST_COMMENTS_TABLE).select("*").in("post_id", ids)
+    ]);
+    if (lk.data) db.postLikes = db.postLikes.concat(lk.data.filter(x => !db.postLikes.some(y => y.post_id === x.post_id && y.username === x.username)));
+    if (cm.data) db.postComments = db.postComments.concat(cm.data.filter(x => !db.postComments.some(y => y.id === x.id)));
+  }
+  renderFeed();
+}
+
+async function refreshFeedNow() {
+  const btn = document.getElementById("refresh-feed-btn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Refreshing';
+  await syncFromSupabase();
+  renderFeed();
+  btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Refresh';
 }
 
 function buildPostCard(post) {
@@ -3105,7 +3173,7 @@ function buildPostCard(post) {
     if (post.media_type === "image") {
       mediaHTML = `<div class="post-media"><img src="${post.media_data}" alt="Post"></div>`;
     } else if (post.media_type === "video") {
-      mediaHTML = `<div class="post-media"><video class="reel-player" src="${post.media_data}" controls playsinline loop></video></div>`;
+      mediaHTML = `<div class="post-media"><video class="reel-player" src="${post.media_data}" controls playsinline loop preload="none"></video></div>`;
     } else if (post.media_type === "audio") {
       mediaHTML = `<div class="post-media"><audio src="${post.media_data}" controls></audio></div>`;
     }
@@ -3599,7 +3667,7 @@ function renderProfileGrid(posts) {
     tile.className = "grid-tile";
     let thumb = "";
     if (p.media_type === "image") thumb = `<img src="${p.media_data}">`;
-    else if (p.media_type === "video") thumb = `<video src="${p.media_data}" controls playsinline></video>`;
+    else if (p.media_type === "video") thumb = `<video src="${p.media_data}" controls playsinline preload="none"></video>`;
     else if (p.media_type === "audio") thumb = `<div style="padding:16px; text-align:center;"><i class="fa-solid fa-music fa-2x"></i></div>`;
 
     tile.innerHTML = `
