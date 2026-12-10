@@ -1604,7 +1604,7 @@ body {
             <i class="fa-solid fa-chevron-right"></i>
           </button>
           <button type="button" class="settings-item" id="set-subscription" onclick="navigateTo('subscription')">
-            <span><i class="fa-solid fa-crown"></i> Subscription (Plus)</span>
+            <span><i class="fa-solid fa-crown"></i> Subscription</span>
             <i class="fa-solid fa-chevron-right"></i>
           </button>
           <button type="button" class="settings-item" id="set-credits" onclick="navigateTo('credits')">
@@ -1720,18 +1720,7 @@ body {
           <h2>Subscription</h2>
           <div style="width:36px"></div>
         </div>
-
-        <div class="ngl-sender-card subscription-card">
-          <span class="ngl-badge">PRO TIER</span>
-          <h3>Instant NGL Plus</h3>
-          <ul class="perk-list">
-            <li><i class="fa-solid fa-check-circle"></i> Instant Anonymous Message Reveal</li>
-            <li><i class="fa-solid fa-check-circle"></i> Unlimited Credits for 1 Month</li>
-            <li><i class="fa-solid fa-check-circle"></i> Priority Story Placement</li>
-          </ul>
-          <div class="price-tag">₱49.00 <span>/ month</span></div>
-          <button type="button" class="btn-dark-pill full-width" onclick="openSubPopup()">Purchase</button>
-        </div>
+        <div id="plans-box"></div>
       </section>
 
       <!-- 10. CREDITS & EARNING RULES -->
@@ -1945,7 +1934,7 @@ function saveLocalDB() {
 }
 
 async function fetchUsersSafe() {
-  const cols = "username,avatar,credits,created_at,suspended_until,suspend_reason,password_changed_at";
+  const cols = "username,avatar,credits,created_at,suspended_until,suspend_reason,password_changed_at,plan,plan_until,verified,verified_until,trial_used";
   let res = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select(cols);
   if (res.error) res = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).select("*");
   return res;
@@ -2336,6 +2325,8 @@ async function navigateTo(pageId) {
     showChatView();
     await loadMessages();
     renderChatList();
+  } else if (pageId === "subscription") {
+    renderPlans();
   } else if (pageId === "systemControl") {
     renderSystemControl();
   } else if (pageId === "settingsAccount") {
@@ -2350,7 +2341,13 @@ async function navigateTo(pageId) {
 const ADMIN_USERNAME = "instantngl";
 const isAdmin = u => u === ADMIN_USERNAME;
 const VERIFIED_SVG = '<svg class="vbadge" viewBox="0 0 24 24" aria-label="Verified"><path fill="#f5b301" d="M12 1.5l2.6 1.9 3.2-.1 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.1L12 22.5l-2.6-1.9-3.2.1-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.1z"/><path d="M8 12.4l2.8 2.8 5.6-5.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const vb = u => isAdmin(u) ? VERIFIED_SVG : "";
+const activeUntil = d => !!d && new Date(d) > new Date();
+const verifiedState = u => (u && activeUntil(u.verified_until)) ? u.verified : "";
+function vb(name) {
+  if (isAdmin(name)) return VERIFIED_SVG;
+  const v = verifiedState(db.users.find(x => x.username === name));
+  return v === "paid" ? VERIFIED_SVG.replace("#f5b301", "#1d9bf0") : v === "trial" ? VERIFIED_SVG.replace("#f5b301", "#8e8e93") : "";
+}
 let sysSettings = { maintenance: { on: false }, video_limit: {} };
 let myNotices = [];
 const isSuspended = u => !!(u && u.suspended_until && new Date(u.suspended_until) > new Date());
@@ -2471,8 +2468,8 @@ async function sendNotice(username, kind, message) {
 }
 
 function adminUserMenu(username) {
-  showModal({ title: "User settings", text: "@" + username, options: [{ v: "warn", t: "Send warning" }, { v: "suspend", t: "Suspend user" }], confirmText: "Continue", cancelText: "Cancel",
-    onConfirm: (_, sel) => { sel === "warn" ? askWarning(username) : askSuspend(username); } });
+  showModal({ title: "User settings", text: "@" + username, options: [{ v: "warn", t: "Send warning" }, { v: "suspend", t: "Suspend user" }, { v: "plus", t: "Grant Plus (30 days)" }, { v: "premium", t: "Grant Premium (30 days)" }, { v: "verified", t: "Grant Verified (30 days)" }, { v: "remove", t: "Remove plan & verified" }], confirmText: "Continue", cancelText: "Cancel",
+    onConfirm: (_, sel) => { if (sel === "warn") askWarning(username); else if (sel === "suspend") askSuspend(username); else grantPlan(username, sel); } });
 }
 
 function askWarning(username) {
@@ -2585,6 +2582,100 @@ async function deleteMyAccount() {
   showToast("Your account was deleted.");
 }
 
+const PAY_INFO = "Pay by GCash to: (add your GCash number here)";
+const PLANS = {
+  plus:    { name: "Instant NGL Plus", price: 79,   videoSec: 30, videoMax: 3, videoDays: 2 },
+  premium: { name: "Instant NGL Premium", price: 1000, videoSec: 60, videoMax: 2, videoDays: 1 }
+};
+
+function myPlan() {
+  if (isAdmin(currentUser.username)) return "premium";
+  const me = db.users.find(u => u.username === currentUser.username) || currentUser;
+  return me.plan && me.plan !== "free" && activeUntil(me.plan_until) ? me.plan : "free";
+}
+
+function videoDuration(file) {
+  return new Promise(res => {
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.onloadedmetadata = () => { URL.revokeObjectURL(v.src); res(v.duration); };
+    v.onerror = () => res(0);
+    v.src = URL.createObjectURL(file);
+  });
+}
+
+async function planBlock(type, file) {
+  if (!type || type === "text" || isAdmin(currentUser.username)) return "";
+  const plan = myPlan();
+  if (plan === "free") return "Upgrade to Instant NGL Plus to post photos and videos.";
+  if (type !== "video") return "";
+  const P = PLANS[plan];
+  const dur = await videoDuration(file);
+  if (dur > P.videoSec + 0.5) return `Your plan allows videos up to ${P.videoSec} seconds.`;
+  if (supabaseClient) {
+    const since = new Date(Date.now() - P.videoDays * 86400000).toISOString();
+    const { count } = await supabaseClient.from(NGL_CONFIG.POSTS_TABLE).select("id", { count: "exact", head: true })
+      .eq("author_username", currentUser.username).eq("media_type", "video").gte("created_at", since);
+    if ((count || 0) >= P.videoMax) return `Your plan allows ${P.videoMax} video(s) every ${P.videoDays} day(s). Try again later.`;
+  }
+  return "";
+}
+
+function renderPlans() {
+  const me = db.users.find(u => u.username === currentUser.username) || currentUser;
+  const plan = myPlan(), v = verifiedState(me);
+  const fmt = d => new Date(d).toLocaleDateString();
+  const status = [
+    plan === "free" ? "Plan: Free" : `Plan: ${PLANS[plan].name} until ${me.plan_until ? fmt(me.plan_until) : "—"}`,
+    v ? `Verified (${v === "paid" ? "blue" : "free trial"}) until ${fmt(me.verified_until)}` : "Not verified"
+  ].join(" · ");
+  const card = (badge, title, perks, price, btn) => `
+    <div class="ngl-sender-card subscription-card" style="margin-bottom:16px">
+      <span class="ngl-badge">${badge}</span><h3>${title}</h3>
+      <ul class="perk-list">${perks.map(x => `<li><i class="fa-solid fa-check-circle"></i> ${x}</li>`).join("")}</ul>
+      <div class="price-tag">${price}</div>${btn}
+    </div>`;
+  document.getElementById("plans-box").innerHTML = `
+    <p class="muted-text" style="margin-bottom:12px">${status}</p>
+    ${card("FREE", "Freemium", ["Post text", "Watch videos"], "₱0.00", "")}
+    ${card("POPULAR", "Instant NGL Plus", ["150 credits / month", "Post images", `Post videos (${PLANS.plus.videoSec} sec, ${PLANS.plus.videoMax} per ${PLANS.plus.videoDays} days)`], '₱79.00 <span>/ month</span>', `<button type="button" class="btn-dark-pill full-width" onclick="requestPlan('plus')">Request Plus</button>`)}
+    ${card("TOP TIER", "Instant NGL Premium", ["Post images", `Post videos (${PLANS.premium.videoSec} sec, ${PLANS.premium.videoMax} per day)`, "Priority posts"], "₱1,000.00", `<button type="button" class="btn-dark-pill full-width" onclick="requestPlan('premium')">Request Premium</button>`)}
+    ${card("VERIFIED", "Free trial", ["7 days", "Gray check mark", "Medium priority posts"], "₱0.00", me.trial_used ? '<p class="muted-text">Trial already used.</p>' : `<button type="button" class="btn-dark-pill full-width" onclick="startTrial()">Start free trial</button>`)}
+    ${card("VERIFIED", "Verified monthly", ["Blue check mark", "Priority posts"], '₱30.00 <span>/ month</span>', `<button type="button" class="btn-dark-pill full-width" onclick="requestPlan('verified')">Request Verified</button>`)}
+    <p class="muted-text">${PAY_INFO}. After you pay, send the request and the admin will activate it.</p>`;
+}
+
+function requestPlan(kind) {
+  const label = kind === "plus" ? "Plus (₱79)" : kind === "premium" ? "Premium (₱1,000)" : "Verified (₱30)";
+  showModal({ title: "Request " + label, text: PAY_INFO + ". Then write your payment reference below.", placeholder: "GCash reference number", confirmText: "Send request", cancelText: "Cancel",
+    onConfirm: async (ref) => { if (await sendNotice(ADMIN_USERNAME, "request", `@${currentUser.username} requests ${label}. Payment reference: ${ref}`)) showToast("Request sent. The admin will activate it after checking your payment."); } });
+}
+
+async function startTrial() {
+  const me = db.users.find(u => u.username === currentUser.username) || currentUser;
+  if (me.trial_used) { showToast("You already used your free trial."); return; }
+  const patch = { verified: "trial", verified_until: new Date(Date.now() + 7 * 86400000).toISOString(), trial_used: true };
+  const { error } = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update(patch).eq("username", me.username);
+  if (error) { showToast("Could not start trial: " + error.message); return; }
+  Object.assign(me, patch);
+  renderPlans();
+  showToast("Free trial started!");
+}
+
+async function grantPlan(username, kind) {
+  const until = new Date(Date.now() + 30 * 86400000).toISOString();
+  const patch = kind === "plus" || kind === "premium" ? { plan: kind, plan_until: until }
+    : kind === "verified" ? { verified: "paid", verified_until: until }
+    : { plan: "free", plan_until: null, verified: "", verified_until: null };
+  const { error } = await supabaseClient.from(NGL_CONFIG.USERS_TABLE).update(patch).eq("username", username);
+  if (error) { showToast("Could not update: " + error.message); return; }
+  const u = db.users.find(x => x.username === username); if (u) Object.assign(u, patch);
+  if (kind === "plus") await supabaseClient.rpc("fn_adjust_credits", { p_username: username, p_delta: 150, p_rule_code: "PLUS_MONTHLY" });
+  const label = { plus: "Instant NGL Plus", premium: "Instant NGL Premium", verified: "Verified" }[kind];
+  await sendNotice(username, "notice", kind === "remove" ? "Your plan and verified status were removed." : `${label} is now active for 30 days. Thank you!`);
+  showToast("Done for @" + username);
+}
+
 let chatMsgs = [], activeChat = null, chatChannel = null, chatTimer = null;
 const chatOnPage = () => document.getElementById("messages").classList.contains("active");
 
@@ -2649,7 +2740,7 @@ function startChat() {
       }).subscribe();
   }
   clearInterval(chatTimer);
-  chatTimer = setInterval(() => { if (!document.hidden && currentUser) loadMessages(); }, 45000);
+
 }
 
 function showChatView() {
@@ -2843,7 +2934,7 @@ document.getElementById("publish-story-btn").addEventListener("click", async () 
       return;
     }
     mediaType = file.type.startsWith("image/") ? "image" : "video";
-    { const blocked = mediaBlock(mediaType); if (blocked) { showToast(blocked); return; } }
+    { const blocked = mediaBlock(mediaType) || await planBlock(mediaType, file); if (blocked) { showToast(blocked); return; } }
     if (mediaType === "video" && file.size > MAX_MEDIA_BYTES) {
       showToast("Video is too big (max 8 MB). Please pick a shorter clip.");
       return;
@@ -3047,7 +3138,7 @@ async function doSubmitPost() {
       showToast("Invalid file type.");
       return;
     }
-    { const blocked = mediaBlock(mediaType); if (blocked) { showToast(blocked); return; } }
+    { const blocked = mediaBlock(mediaType) || await planBlock(mediaType, file); if (blocked) { showToast(blocked); return; } }
     if (mediaType !== "image" && file.size > MAX_MEDIA_BYTES) {
       showToast("File is too big (max 8 MB). Please pick a smaller one.");
       return;
@@ -3119,7 +3210,13 @@ function renderFeed() {
     return;
   }
 
-  db.posts.forEach(post => feed.appendChild(buildPostCard(post)));
+  const boost = name => {
+    const u = db.users.find(x => x.username === name);
+    const v = verifiedState(u);
+    return (v === "paid" || (u && activeUntil(u.plan_until) && u.plan === "premium")) ? 6 * 3600000 : v === "trial" ? 3 * 3600000 : 0;
+  };
+  [...db.posts].sort((x, y) => (+new Date(y.created_at) + boost(y.author_username)) - (+new Date(x.created_at) + boost(x.author_username)))
+    .forEach(post => feed.appendChild(buildPostCard(post)));
   if (hasMorePosts) {
     const more = document.createElement("div");
     more.style.cssText = "text-align:center; padding:12px 0 24px;";
@@ -3192,7 +3289,7 @@ function buildPostCard(post) {
           <div class="post-avatar">${renderAvatarInner(authorObj)}</div>
           <div class="post-meta">
             <strong>@${escapeHTML(post.author_username)}${vb(post.author_username)}</strong>
-            <span>${timeAgo(new Date(post.created_at).getTime())}</span>
+            <span class="ago" data-ts="${new Date(post.created_at).getTime()}">${timeAgo(new Date(post.created_at).getTime())}</span>
           </div>
         </div>
         ${isReel ? `<span class="reel-tag"><i class="fa-solid fa-clapperboard"></i> REEL</span>` : ""}
@@ -3542,7 +3639,7 @@ function renderPrivateInbox() {
     const tag = n.kind === "suspension" ? '<span class="notice-tag red">Suspension</span>' : n.kind === "warning" ? '<span class="notice-tag">Warning</span>' : '<span class="notice-tag">Notice</span>';
     const el = document.createElement("div");
     el.className = "notice-card";
-    el.innerHTML = `${tag}<p style="margin:0">${escapeHTML(n.message)}</p><small>${timeAgo(new Date(n.created_at).getTime())}</small>`;
+    el.innerHTML = `${tag}<p style="margin:0">${escapeHTML(n.message)}</p><small class="ago" data-ts="${new Date(n.created_at).getTime()}">${timeAgo(new Date(n.created_at).getTime())}</small>`;
     listEl.appendChild(el);
   });
 
@@ -3557,7 +3654,7 @@ function renderPrivateInbox() {
     card.innerHTML = `
       <div class="confession-inbox-banner">
         <span><i class="fa-solid fa-user-secret"></i> Anonymous Confession</span>
-        <span>${timeAgo(new Date(conf.created_at).getTime())}</span>
+        <span class="ago" data-ts="${new Date(conf.created_at).getTime()}">${timeAgo(new Date(conf.created_at).getTime())}</span>
       </div>
       <div class="confession-inbox-body">
         <p class="confession-quote">"${escapeHTML(conf.message)}"</p>
@@ -3757,8 +3854,11 @@ function timeAgo(ts) {
   initAuthUI();                // show the app right away from the saved copy
   syncFromSupabase();          // refresh in the background
   clearInterval(pollTimer);
-  pollTimer = setInterval(() => { if (!document.hidden) { syncFromSupabase(); loadExtras(); } }, NGL_CONFIG.POLL_INTERVAL_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser && Date.now() - lastSyncAt > 120000) syncFromSupabase(); });
+  // No automatic data refresh. New posts and messages arrive through Realtime; the Refresh button is manual.
+  // Only the "5m ago" labels tick forward on the phone itself (no server calls).
+  setInterval(() => {
+    document.querySelectorAll(".ago[data-ts]").forEach(el => { el.textContent = timeAgo(+el.dataset.ts); });
+  }, 30000);
 })();
     
   </script>
