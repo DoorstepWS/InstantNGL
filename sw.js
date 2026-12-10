@@ -1,5 +1,5 @@
-const CACHE = "instant-ngl-v3";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE = "instant-ngl-v4";
+const SHELL = ["./", "index.html", "manifest.webmanifest", "android-chrome-192x192.png", "android-chrome-512x512.png", "apple-touch-icon.png", "favicon.ico"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -13,10 +13,10 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+// A fetch handler is required for the browser to treat the site as an installable app
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  // Never touch Supabase / API calls or non-GET requests
   if (req.method !== "GET" || url.origin !== location.origin) return;
   e.respondWith(
     fetch(req)
